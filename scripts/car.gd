@@ -764,8 +764,8 @@ func _physics_process(delta: float) -> void:
 			"M":
 				if throttle > 0.001:
 					var g_idx := clampi(manual_gear - 1, 0, 5)
-					var g_cap := top_mps * MANUAL_SPEED_CAPS[g_idx]
-					var g_mult := MANUAL_TORQUE_MULTS[g_idx]
+					var g_cap: float = top_mps * float(MANUAL_SPEED_CAPS[g_idx])
+					var g_mult: float = float(MANUAL_TORQUE_MULTS[g_idx])
 					var ratio := clampf(fwd_speed / maxf(g_cap, 1.0), 0.0, 1.0)
 					drive = active_power * g_mult * (1.0 - smoothstep(0.72, 1.0, ratio)) * throttle
 			_: # "D" automatic
@@ -1012,7 +1012,7 @@ func _update_transmission(
 		target_rpm = clampf(maxf(speed_kmh / maxf(rev_top, 1.0), throttle * 0.35), 0.12, 0.96)
 	elif gear_mode == "M":
 		current_gear = "M%d" % manual_gear
-		var cap := top_speed_kmh * MANUAL_SPEED_CAPS[clampi(manual_gear - 1, 0, 5)]
+		var cap: float = top_speed_kmh * float(MANUAL_SPEED_CAPS[clampi(manual_gear - 1, 0, 5)])
 		target_rpm = clampf(maxf(speed_kmh / maxf(cap, 1.0), throttle * 0.28), 0.14, 0.98)
 	else:
 		var ratio := clampf(speed_kmh / maxf(top_speed_kmh, 1.0), 0.0, 1.0)
