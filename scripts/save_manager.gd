@@ -261,10 +261,10 @@ func apply_global_settings() -> void:
 		match graphics_quality:
 			0:
 				vp.msaa_3d = Viewport.MSAA_DISABLED
-				vp.scaling_3d_scale = 0.8
+				vp.scaling_3d_scale = 0.75
 			1:
 				vp.msaa_3d = Viewport.MSAA_DISABLED
-				vp.scaling_3d_scale = 1.0
+				vp.scaling_3d_scale = 0.90
 			2:
 				vp.msaa_3d = Viewport.MSAA_2X
 				vp.scaling_3d_scale = 1.0

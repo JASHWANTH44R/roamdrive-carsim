@@ -1,8 +1,9 @@
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
-// High-detail procedural desert terrain shader for Android Mobile renderer.
-// Adds per-pixel normal perturbation (sand ripples, stratified cliff ledges,
-// lunar crater grit) and subtle cavity darkening with zero extra textures.
+// Fast mobile-optimized desert terrain shader.
+// Uses analytical ripple/strata normal perturbation (low ALU cost for Android GPUs)
+// with rich golden sand, stratified red canyon rock, basalt peaks, lunar regolith,
+// and clear compacted dirt roads.
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -18,31 +19,11 @@ float vnoise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	float a = hash21(i);
-	float b = hash21(i + vec2(1.0, 0.0));
-	float c = hash21(i + vec2(0.0, 1.0));
-	float d = hash21(i + vec2(1.0, 1.0));
-	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
-
-float surface_bump(vec2 xz, float y, float rock_w, float moon_w, float road_w) {
-	float n_med = vnoise(xz * 0.22);
-	float n_fine = vnoise(xz * 2.2);
-	// Wind-blown sand ripples
-	float ripple = sin(xz.x * 2.4 + xz.y * 0.75 + n_med * 4.5) * 0.5 + 0.5;
-	float sand_h = ripple * 0.35 + n_fine * 0.25;
-	// Rock strata shelves
-	float strata = sin(y * 1.15 + n_med * 3.0) * 0.5 + 0.5;
-	float rock_h = strata * 0.55 + n_fine * 0.45;
-	// Crater grit
-	float moon_h = n_med * 0.4 + n_fine * 0.5;
-	// Road ruts
-	float road_h = n_fine * 0.22;
-
-	float h = mix(sand_h, moon_h, moon_w);
-	h = mix(h, rock_h, rock_w * (1.0 - road_w * 0.85));
-	h = mix(h, road_h, road_w);
-	return h;
+	return mix(
+		mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+		mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+		f.y
+	);
 }
 
 void vertex() {
@@ -57,56 +38,46 @@ void fragment() {
 	vec3 wn = normalize(v_world_normal);
 	float slope = 1.0 - clamp(wn.y, 0.0, 1.0);
 
-	float n_macro = vnoise(xz * 0.022);
-	float n_med = vnoise(xz * 0.16);
-	float n_fine = vnoise(xz * 1.9);
+	// Only 2 noise lookups total per pixel for smooth 60 FPS on Adreno/Mali
+	float n_macro = vnoise(xz * 0.032);
+	float n_fine = vnoise(xz * 0.34);
 
-	// 1. Rich golden-ochre desert sand
-	float ripple = sin(xz.x * 2.4 + xz.y * 0.75 + n_med * 4.5) * 0.5 + 0.5;
-	vec3 sand_light = vec3(0.90, 0.65, 0.35);
-	vec3 sand_deep = vec3(0.68, 0.40, 0.18);
-	vec3 sand_col = mix(sand_deep, sand_light, 0.32 + 0.44 * n_macro + 0.24 * ripple);
-	sand_col *= 0.90 + 0.16 * n_fine;
-
-	// 2. Stratified red sandstone & dark basalt mountains
-	float strata = sin(y * 1.15 + n_med * 3.0) * 0.5 + 0.5;
-	vec3 red_rock = mix(vec3(0.46, 0.20, 0.12), vec3(0.74, 0.34, 0.18), strata);
-	vec3 grey_rock = mix(vec3(0.18, 0.17, 0.19), vec3(0.38, 0.36, 0.37), n_med);
-	float grey_mix = smoothstep(0.20, 0.80, v_weights.r) * smoothstep(6.0, 34.0, y + n_macro * 10.0);
-	vec3 rock_col = mix(red_rock, grey_rock, grey_mix);
-	rock_col *= 0.84 + 0.28 * n_fine;
-
-	// 3. Ash-grey Moon Crater regolith
-	vec3 moon_dark = vec3(0.24, 0.26, 0.29);
-	vec3 moon_pale = vec3(0.56, 0.58, 0.62);
-	vec3 moon_col = mix(moon_dark, moon_pale, 0.30 + 0.45 * n_macro + 0.25 * n_med);
-	moon_col *= 0.88 + 0.20 * n_fine;
-
-	// 4. Compacted natural desert dirt road
-	vec3 road_col = mix(vec3(0.54, 0.36, 0.20), vec3(0.42, 0.28, 0.16), n_med * 0.55 + n_fine * 0.45);
-
-	float rock_w = clamp(max(v_weights.r * 0.88, smoothstep(0.16, 0.40, slope)), 0.0, 1.0);
+	float rock_w = clamp(max(v_weights.r * 0.85, smoothstep(0.16, 0.38, slope)), 0.0, 1.0);
 	float moon_w = clamp(v_weights.g, 0.0, 1.0);
 	float road_w = clamp(v_weights.b, 0.0, 1.0);
 
+	// 1. Rich warm golden desert sand with wind ripples
+	float ripple_phase = xz.x * 1.9 + xz.y * 0.65 + n_fine * 2.8;
+	float ripple = sin(ripple_phase) * 0.5 + 0.5;
+	vec3 sand_col = mix(vec3(0.72, 0.43, 0.19), vec3(0.93, 0.68, 0.36), 0.35 + 0.42 * n_macro + 0.23 * ripple);
+
+	// 2. Stratified canyon sandstone & dark mountain basalt
+	float strata = sin(y * 1.1 + n_fine * 2.2) * 0.5 + 0.5;
+	vec3 red_rock = mix(vec3(0.45, 0.19, 0.11), vec3(0.76, 0.34, 0.17), strata);
+	vec3 grey_rock = mix(vec3(0.20, 0.19, 0.22), vec3(0.42, 0.40, 0.42), n_fine);
+	vec3 rock_col = mix(red_rock, grey_rock, smoothstep(0.20, 0.78, v_weights.r) * smoothstep(4.0, 22.0, y));
+
+	// 3. Ash-grey Moon Crater regolith
+	vec3 moon_col = mix(vec3(0.26, 0.28, 0.32), vec3(0.58, 0.60, 0.65), 0.35 + 0.40 * n_macro + 0.25 * n_fine);
+
+	// 4. Clear compacted dirt road with subtle tire-track contrast
+	vec3 road_col = mix(vec3(0.42, 0.29, 0.17), vec3(0.55, 0.39, 0.23), n_fine);
+
 	vec3 col = mix(sand_col, moon_col, moon_w);
-	col = mix(col, rock_col, rock_w * (1.0 - road_w * 0.85));
+	col = mix(col, rock_col, rock_w * (1.0 - road_w * 0.88));
 	col = mix(col, road_col, road_w);
 
-	// Subtle cavity darkening in low canyons/craters
-	float cavity = smoothstep(-14.0, 6.0, y) * 0.18 + 0.82;
-	col *= cavity;
+	// Subtle height cavity darkening
+	col *= smoothstep(-12.0, 5.0, y) * 0.16 + 0.84;
 
-	// Per-pixel normal perturbation for crisp surface lighting
-	float eps = 0.25;
-	float h0 = surface_bump(xz, y, rock_w, moon_w, road_w);
-	float hx = surface_bump(xz + vec2(eps, 0.0), y, rock_w, moon_w, road_w);
-	float hz = surface_bump(xz + vec2(0.0, eps), y, rock_w, moon_w, road_w);
-	float bump_str = mix(0.28, 0.65, rock_w);
-	vec3 pert_world = normalize(wn + vec3((h0 - hx) * bump_str / eps, 0.0, (h0 - hz) * bump_str / eps));
+	// Analytical normal bump (0 extra texture or multi-tap noise calls!)
+	float d_rip = cos(ripple_phase) * (1.0 - road_w) * (1.0 - moon_w * 0.6);
+	float d_str = cos(y * 1.1 + n_fine * 2.2) * rock_w;
+	vec3 bump = vec3(d_rip * 0.16 + d_str * 0.12, 0.0, d_rip * 0.06 - d_str * 0.10);
+	vec3 pert_world = normalize(wn + bump);
 	NORMAL = normalize((VIEW_MATRIX * vec4(pert_world, 0.0)).xyz);
 
 	ALBEDO = col;
 	ROUGHNESS = mix(0.84, 0.96, max(rock_w, moon_w));
-	METALLIC = 0.03;
+	METALLIC = 0.02;
 }

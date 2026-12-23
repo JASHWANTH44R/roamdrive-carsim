@@ -156,10 +156,10 @@ func _spawn_aircraft(type_id: int, idx: int, total: int) -> void:
 	var base_ang := atan2(cam_fwd.z, cam_fwd.x) + PI
 	var spread := (float(idx) - float(total - 1) * 0.5) * 0.95 + randf_range(-0.35, 0.35)
 	var ang := base_ang + spread
-	var dist := randf_range(255.0, 330.0)
-	var sx := clampf(car_pos.x + cos(ang) * dist, -690.0, 690.0)
-	var sz := clampf(car_pos.z + sin(ang) * dist, -690.0, 690.0)
-	var sy := desert_world.get_terrain_height(sx, sz) + 72.0
+	var dist := randf_range(155.0, 210.0)
+	var sx := clampf(car_pos.x + cos(ang) * dist, -320.0, 320.0)
+	var sz := clampf(car_pos.z + sin(ang) * dist, -320.0, 320.0)
+	var sy := desert_world.get_terrain_height(sx, sz) + 62.0
 
 	add_child(ac)
 	ac.setup(type_id, desert_world, car, Vector3(sx, sy, sz), difficulty_level)
@@ -223,8 +223,8 @@ func _on_aircraft_attack(ac: AircraftEntity, car_pos: Vector3, is_bomb_run: bool
 		# subsequent bombs carpet-scatter along the line of flight.
 		var ang := randf() * TAU
 		var offset_r := randf_range(4.5, 11.5) if i == 0 else randf_range(10.0, 22.0)
-		var tx := clampf(car_pos.x + lead.x + cos(ang) * offset_r + float(i) * 12.0, -690.0, 690.0)
-		var tz := clampf(car_pos.z + lead.z + sin(ang) * offset_r, -690.0, 690.0)
+		var tx := clampf(car_pos.x + lead.x + cos(ang) * offset_r + float(i) * 12.0, -325.0, 325.0)
+		var tz := clampf(car_pos.z + lead.z + sin(ang) * offset_r, -325.0, 325.0)
 		var ty := desert_world.get_terrain_height(tx, tz)
 		_spawn_projectile(ac.global_position + Vector3(0, -2, 0), Vector3(tx, ty, tz), 1.55 + float(i) * 0.28)
 

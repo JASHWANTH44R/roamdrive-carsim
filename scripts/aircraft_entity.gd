@@ -173,30 +173,26 @@ func _ai_step(step_dt: float) -> void:
 	_smooth_alt = lerpf(_smooth_alt, desired_alt, 0.18)
 
 	if aircraft_type == Type.HELI:
-		# Gunship orbits in a wide smooth circle
-		_orbit_angle += 0.34 * step_dt
-		var r := 96.0
+		_orbit_angle += 0.36 * step_dt
+		var r := 68.0
 		_pass_target = Vector3(car_pos.x + cos(_orbit_angle) * r, _smooth_alt, car_pos.z + sin(_orbit_angle) * r)
 	else:
-		# Jets / Bombers / Stealth fly long sweeping straight-through bombing passes!
 		var flat_car := Vector2(car_pos.x, car_pos.z)
 		var flat_me := Vector2(global_position.x, global_position.z)
 		var flat_dest := Vector2(_pass_target.x, _pass_target.z)
 
-		if flat_me.distance_to(flat_dest) < 55.0:
+		if flat_me.distance_to(flat_dest) < 42.0:
 			if _pass_phase == 0:
-				# Just passed over target -> extend 230m past before turning around
 				_pass_phase = 1
-				var out_pt := flat_car + Vector2(_pass_dir.x, _pass_dir.z) * 235.0
-				_pass_target = Vector3(clampf(out_pt.x, -680.0, 680.0), _smooth_alt, clampf(out_pt.y, -680.0, 680.0))
+				var out_pt := flat_car + Vector2(_pass_dir.x, _pass_dir.z) * 145.0
+				_pass_target = Vector3(clampf(out_pt.x, -320.0, 320.0), _smooth_alt, clampf(out_pt.y, -320.0, 320.0))
 			else:
-				# Turn around for a fresh inbound attack run aimed across the player
 				_pass_phase = 0
 				var to_c := (flat_car - flat_me)
 				var dir2 := to_c.normalized() if to_c.length_squared() > 1.0 else Vector2(0, -1)
 				_pass_dir = Vector3(dir2.x, 0.0, dir2.y)
-				var beyond := flat_car + dir2 * 120.0
-				_pass_target = Vector3(clampf(beyond.x, -680.0, 680.0), _smooth_alt, clampf(beyond.y, -680.0, 680.0))
+				var beyond := flat_car + dir2 * 90.0
+				_pass_target = Vector3(clampf(beyond.x, -320.0, 320.0), _smooth_alt, clampf(beyond.y, -320.0, 320.0))
 		else:
 			_pass_target.y = _smooth_alt
 

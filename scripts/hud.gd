@@ -214,11 +214,24 @@ func _register_target(action: String, ctrl: Control) -> void:
 
 
 func _build_gear_selector() -> void:
+	var gear_normal := StyleBoxFlat.new()
+	gear_normal.bg_color = Color(0.08, 0.10, 0.14, 0.92)
+	gear_normal.border_color = Color(0.55, 0.60, 0.68, 0.45)
+	gear_normal.set_border_width_all(1)
+	gear_normal.set_corner_radius_all(8)
+
+	var gear_pressed := gear_normal.duplicate() as StyleBoxFlat
+	gear_pressed.bg_color = Color(0.20, 0.24, 0.30, 0.98)
+	gear_pressed.border_color = Color(1.0, 0.84, 0.26, 0.95)
+
 	for mode: String in ["P", "R", "N", "D", "M"]:
 		var btn := Button.new()
 		btn.text = mode
 		btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		btn.add_theme_font_size_override("font_size", 22)
+		btn.add_theme_stylebox_override("normal", gear_normal)
+		btn.add_theme_stylebox_override("hover", gear_normal)
+		btn.add_theme_stylebox_override("pressed", gear_pressed)
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.pressed.connect(func() -> void:
 			gear_mode_selected.emit(mode)
@@ -232,11 +245,15 @@ func _build_gear_selector() -> void:
 	var minus_btn := Button.new()
 	minus_btn.text = "-"
 	minus_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	minus_btn.add_theme_stylebox_override("normal", gear_normal)
+	minus_btn.add_theme_stylebox_override("pressed", gear_pressed)
 	minus_btn.focus_mode = Control.FOCUS_NONE
 	minus_btn.pressed.connect(func() -> void: manual_shift_pressed.emit(-1))
 	var plus_btn := Button.new()
 	plus_btn.text = "+"
 	plus_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	plus_btn.add_theme_stylebox_override("normal", gear_normal)
+	plus_btn.add_theme_stylebox_override("pressed", gear_pressed)
 	plus_btn.focus_mode = Control.FOCUS_NONE
 	plus_btn.pressed.connect(func() -> void: manual_shift_pressed.emit(1))
 	_manual_row.add_child(minus_btn)

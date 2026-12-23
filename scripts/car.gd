@@ -25,11 +25,11 @@ const R8_TARGET_LENGTH_M := 4.424
 @export var handbrake_force := 150.0
 
 @export_group("Steering")
-@export var low_speed_steer_deg := 34.0
-@export var high_speed_steer_deg := 9.0
-@export var steer_speed_deg := 135.0
-@export var high_speed_steer_factor := 0.62
-@export var steer_return_factor := 1.45
+@export var low_speed_steer_deg := 22.0
+@export var high_speed_steer_deg := 6.5
+@export var steer_speed_deg := 130.0
+@export var high_speed_steer_factor := 0.65
+@export var steer_return_factor := 1.55
 
 @export_group("Drift")
 @export var drift_rear_friction := 1.15
@@ -267,11 +267,13 @@ func _setup_r8_model() -> void:
 		var wheel_radius_m := clampf(tyre_aabb.size.y * 0.5 * s, 0.25, 0.45)
 		var mount_m := (wheel_center_raw - center_offset) * s
 
+		# Off-road desert clearance: prevent front tires from clipping up into R8 fenders
 		phys_wheel.wheel_radius = wheel_radius_m
-		phys_wheel.wheel_rest_length = 0.26
-		phys_wheel.suspension_travel = 0.22
-		phys_wheel.position = Vector3(mount_m.x, mount_m.y + phys_wheel.wheel_rest_length, mount_m.z)
-		visual.position = mount_m
+		phys_wheel.wheel_rest_length = 0.25
+		phys_wheel.suspension_travel = 0.16
+		var side_pad := 0.025 if mount_m.x > 0.0 else -0.025
+		phys_wheel.position = Vector3(mount_m.x + side_pad, mount_m.y + phys_wheel.wheel_rest_length, mount_m.z)
+		visual.position = Vector3(mount_m.x + side_pad, mount_m.y, mount_m.z)
 
 		var smoke_node: GPUParticles3D = spec["smoke"]
 		if smoke_node != null:
@@ -369,20 +371,29 @@ func _setup_r8_materials() -> void:
 							mi.set_surface_override_material(idx, _paint_shader_mat)
 						elif mname.contains("rims_1"):
 							mi.set_surface_override_material(idx, _rim_mat)
+							mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 						elif mname.contains("tyre"):
 							mi.set_surface_override_material(idx, tyre_mat)
 						elif mname.contains("glass_window"):
 							mi.set_surface_override_material(idx, glass_win_mat)
+							mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 						elif mname.contains("glass_lamp") or mname.contains("glass_projector"):
 							mi.set_surface_override_material(idx, glass_lamp_mat)
+							mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 						elif mname == "light":
 							mi.set_surface_override_material(idx, _headlight_mat)
+							mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 						elif mname.contains("tail_light"):
 							mi.set_surface_override_material(idx, _taillight_mat)
+							mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 						elif mname.contains("chrome"):
 							mi.set_surface_override_material(idx, chrome_mat)
+							mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 						elif mname.contains("black_gloss"):
 							mi.set_surface_override_material(idx, gloss_black_mat)
+							mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						elif mname.contains("interior") or mname.contains("metal_") or mname.contains("trim") or mname.contains("grille"):
+							mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			for ch in cur.get_children():
 				stack.append(ch)
 
@@ -649,10 +660,10 @@ func destroy_vehicle() -> void:
 
 
 func recover_nearest_road() -> void:
-	var target_pos := global_position
 	if desert_world != null:
-		target_pos.y = maxf(target_pos.y, desert_world.get_terrain_height(target_pos.x, target_pos.z))
-	reset_to(Transform3D(global_transform.basis, target_pos))
+		reset_to(desert_world.get_nearest_road_transform(global_position))
+	else:
+		reset_to(Transform3D(global_transform.basis, global_position))
 	respawned.emit()
 
 
@@ -1136,7 +1147,8 @@ func _update_wheel_visuals(delta: float) -> void:
 			if normal.dot(up) > 0.5:
 				var point: Vector3 = hit["position"]
 				var dist := from.distance_to(point)
-				susp_len = clampf(dist - radius, rest - max_travel, rest + droop_extra)
+				# Clamp compression so tire never clips upward into the R8 fenders/hood!
+				susp_len = clampf(dist - radius, rest - minf(max_travel, 0.11), rest + droop_extra)
 
 		visual.position = Vector3(mount.x, mount.y - susp_len, mount.z)
 		if bool(entry["steers"]):

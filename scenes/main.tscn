@@ -55,7 +55,7 @@ script = ExtResource("6_desert")
 script = ExtResource("7_air")
 
 [node name="Car" parent="." instance=ExtResource("2_car")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 96)
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 3, 56)
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("3_camera")
@@ -64,13 +64,13 @@ target_path = NodePath("../Car")
 [node name="SpringArm3D" type="SpringArm3D" parent="CameraRig"]
 shape = SubResource("ShapeArm")
 spring_length = 6.2
-margin = 0.25
+margin = 0.45
 collision_mask = 1
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig/SpringArm3D"]
 current = true
 fov = 66.0
 near = 0.1
-far = 1400.0
+far = 900.0
 
 [node name="HUD" parent="." instance=ExtResource("4_hud")]

@@ -14,14 +14,13 @@ class SteeringWheelControl extends Control:
 	signal steer_changed(value: float) # +1 = left, -1 = right
 
 	var sensitivity := 1.0
-	var max_visual_deg := 380.0
-	var auto_center_speed := 6.5
+	var max_visual_deg := 135.0
+	var auto_center_speed := 7.2
 
 	var _angle_rad := 0.0
 	var _steer_value := 0.0
 	var _active_pointer := -1
 	var _grab_angle := 0.0
-	var _wheel_angle_at_grab := 0.0
 	var _is_dragging := false
 
 	func get_steer() -> float:
@@ -39,12 +38,12 @@ class SteeringWheelControl extends Control:
 
 	func handle_pointer_down(id: int, pos: Vector2) -> bool:
 		var center := get_global_rect().get_center()
-		var radius := minf(size.x, size.y) * 0.52
-		if pos.distance_to(center) <= radius:
+		var radius := minf(size.x, size.y) * 0.50
+		var dist := pos.distance_to(center)
+		if dist <= radius:
 			_active_pointer = id
 			_is_dragging = true
 			_grab_angle = (pos - center).angle()
-			_wheel_angle_at_grab = _angle_rad
 			return true
 		return false
 
@@ -52,13 +51,16 @@ class SteeringWheelControl extends Control:
 		if id != _active_pointer or not _is_dragging:
 			return
 		var center := get_global_rect().get_center()
-		var cur_ang := (pos - center).angle()
-		var delta_ang := wrapf(cur_ang - _grab_angle, -PI, PI)
+		var vec := pos - center
+		var radius := minf(size.x, size.y) * 0.50
+		# Inside-hub deadzone prevents wild atan2 ±180° flips/clipping when dragging across center!
+		if vec.length() < radius * 0.28:
+			return
+		var cur_ang := vec.angle()
+		var delta_ang := clampf(wrapf(cur_ang - _grab_angle, -PI, PI), -0.35, 0.35)
 		_grab_angle = cur_ang
 		var max_rad := deg_to_rad(max_visual_deg)
 		_angle_rad = clampf(_angle_rad + delta_ang * sensitivity, -max_rad, max_rad)
-		_wheel_angle_at_grab = _angle_rad
-		# Screen +Y is down: clockwise drag (+delta_ang) = right (-steer), CCW (-delta_ang) = left (+steer).
 		_steer_value = clampf(-_angle_rad / max_rad, -1.0, 1.0)
 		steer_changed.emit(_steer_value)
 		queue_redraw()
@@ -79,7 +81,7 @@ class SteeringWheelControl extends Control:
 
 	func _draw() -> void:
 		var c := size * 0.5
-		var r := minf(size.x, size.y) * 0.45
+		var r := minf(size.x, size.y) * 0.42
 		var rim_w := r * 0.165
 
 		# Subtle dark drop shadow
@@ -156,8 +158,13 @@ class AnalogSpeedometer extends Control:
 
 		# Outer metallic bezel & dark dial face
 		draw_circle(c, r + 4.0, Color(0.55, 0.58, 0.64, 0.85))
-		draw_circle(c, r, Color(0.05, 0.06, 0.09, 0.88))
+		draw_circle(c, r, Color(0.05, 0.06, 0.09, 0.90))
 		draw_arc(c, r - 2.0, 0.0, TAU, 48, Color(1, 1, 1, 0.18), 1.5, true)
+
+		# Live glowing RPM progress arc inside bezel
+		if rpm_norm > 0.02:
+			var rpm_col := Color(0.24, 0.88, 0.46, 0.85) if rpm_norm < 0.65 else (Color(0.98, 0.72, 0.16, 0.9) if rpm_norm < 0.85 else Color(0.98, 0.22, 0.18, 0.95))
+			draw_arc(c, r * 0.92, start_ang, start_ang + sweep_ang * rpm_norm, 28, rpm_col, 4.0, true)
 
 		# Redline arc (top 25% of dial)
 		draw_arc(c, r * 0.84, start_ang + sweep_ang * 0.78, start_ang + sweep_ang, 18, Color(0.95, 0.18, 0.14, 0.9), 4.0, true)

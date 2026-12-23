@@ -43,9 +43,9 @@ const MODES := [
 	},
 	{
 		"name": "ROOF",
-		"pivot": Vector3(0.0, 1.68, 0.15),
-		"pitch": -4.0,
-		"arm": 0.25,
+		"pivot": Vector3(0.0, 1.62, 0.25),
+		"pitch": -3.5,
+		"arm": 0.20,
 		"swing": 0.0,
 		"fov": 74.0,
 		"fov_add": 6.0,
