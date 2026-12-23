@@ -497,7 +497,7 @@ func _apply_settings() -> void:
 	steer_wheel_anchor.visible = (mode == 0)
 	fallback_steer.visible = (mode == 1)
 	if _wheel_ctrl != null:
-		_wheel_ctrl.sensitivity = SaveManager.steer_sensitivity
+		_wheel_ctrl.sensitivity = lerpf(0.78, 1.32, (SaveManager.steer_sensitivity - 0.5) / 1.5)
 		if mode != 0:
 			_wheel_ctrl.reset_wheel()
 			steer_value = 0.0

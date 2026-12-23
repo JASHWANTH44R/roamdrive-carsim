@@ -1,10 +1,17 @@
 extends Node3D
-## Redesigned RoamDrive Military Desert Garage.
-## Preserves real 3D Post-Apocalyptic UAZ, coins, ownership, upgrades & deploy flow.
-## Adds functional Vehicle Settings directly wired to gameplay physics & camera:
-##   Traction Control, Stability Assist, Auto/Manual Transmission, Camera Shake,
-##   Steering Sensitivity, Brake Sensitivity, Suspension Setup (Soft/Balanced/Stiff),
-##   360-degree drag orbit, Interior cabin preview, Sound preview & Missions modal.
+## AAA Military Desert Garage for RoamDrive.
+## Preserves the real 3D Post-Apocalyptic UAZ, coins, ownership, upgrades & deploy flow.
+## Features:
+##   * Procedural vector military icons & animated green/slate ToggleSwitch controls
+##   * Top navigation bar (GARAGE / MISSIONS / UPGRADE / CUSTOMIZE / SETTINGS / PROFILE)
+##   * Fullscreen toggle, Driver Profile modal, Missions modal
+##   * Authentic Desert FOB 3D showroom with glowing dual-ring turntable & headlights
+##   * Fixed forward-looking Interior preview + 360-degree touch/mouse orbit + Horn preview
+##   * Real 3D SubViewport thumbnail in the bottom vehicle carousel (UPDATE_ONCE, 0ms/frame!)
+##   * Live physics settings: Traction Control, Stability Assist, Auto/Manual Transmission,
+##     Camera Shake, Steering Sensitivity, Brake Sensitivity, Soft/Balanced/Stiff Suspension.
+
+const GarageWidgets := preload("res://scripts/garage_widgets.gd")
 
 const PAINT_SWATCHES: Array[Color] = [
 	Color(0.46, 0.42, 0.28), # Post-Apoc Olive Tan
@@ -19,6 +26,8 @@ const PAINT_SWATCHES: Array[Color] = [
 @onready var preview_car: SimCar = $Turntable/PreviewCar
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var camera: Camera3D = $CameraPivot/Camera3D
+@onready var thumb_vp: SubViewport = $ThumbViewport
+@onready var thumb_car: SimCar = $ThumbViewport/ThumbCar
 @onready var drag_area: Control = $UI/DragArea
 
 @onready var nav_garage: Button = $UI/TopBar/Row/NavGarage
@@ -26,25 +35,31 @@ const PAINT_SWATCHES: Array[Color] = [
 @onready var nav_upgrade: Button = $UI/TopBar/Row/NavUpgrade
 @onready var nav_customize: Button = $UI/TopBar/Row/NavCustomize
 @onready var nav_settings: Button = $UI/TopBar/Row/NavSettings
+@onready var nav_profile: Button = $UI/TopBar/Row/NavProfile
 @onready var coins_btn: Button = $UI/TopBar/Row/CoinsBtn
+@onready var owned_pill: Button = $UI/TopBar/Row/OwnedPill
+@onready var fullscreen_btn: Button = $UI/TopBar/Row/FullscreenBtn
 
+@onready var star_slot: Control = $UI/VehicleBanner/StarSlot
 @onready var name_label: Label = $UI/VehicleBanner/TitleCol/NameLabel
 @onready var sub_label: Label = $UI/VehicleBanner/TitleCol/SubLabel
-@onready var desc_label: Label = $UI/CategoryPanel/VBox/DescLabel
-@onready var cat_list: VBoxContainer = $UI/CategoryPanel/VBox/CatList
-@onready var supply_ad_btn: Button = $UI/CategoryPanel/VBox/SupplyAdBtn
+@onready var desc_label: Label = $UI/LeftColumn/CategoryPanel/VBox/DescLabel
+@onready var cat_list: VBoxContainer = $UI/LeftColumn/CategoryPanel/VBox/CatList
+@onready var emblem_slot: Control = $UI/LeftColumn/SupplyCard/VBox/EmblemSlot
+@onready var supply_ad_btn: Button = $UI/LeftColumn/SupplyCard/VBox/SupplyAdBtn
 
 @onready var view360_btn: Button = $UI/CenterControls/View360Btn
 @onready var interior_btn: Button = $UI/CenterControls/InteriorBtn
 @onready var sound_btn: Button = $UI/CenterControls/SoundBtn
 @onready var quick_label: Label = $UI/CenterControls/QuickLabel
+@onready var test_drive_btn: Button = $UI/CenterControls/TestDriveMiniBtn
 
 @onready var stats_tab_btn: Button = $UI/RightPanel/VBox/Tabs/StatsTabBtn
 @onready var custom_tab_btn: Button = $UI/RightPanel/VBox/Tabs/CustomTabBtn
 @onready var settings_tab_btn: Button = $UI/RightPanel/VBox/Tabs/SettingsTabBtn
 @onready var stats_box: VBoxContainer = $UI/RightPanel/VBox/StatsBox
-@onready var quick_settings_box: VBoxContainer = $UI/RightPanel/VBox/QuickSettingsBox
-@onready var qs_toggles: VBoxContainer = $UI/RightPanel/VBox/QuickSettingsBox/QSToggles
+@onready var quick_settings_card: Panel = $UI/RightPanel/VBox/QuickSettingsCard
+@onready var qs_toggles: VBoxContainer = $UI/RightPanel/VBox/QuickSettingsCard/VBox/QSToggles
 @onready var custom_box: VBoxContainer = $UI/RightPanel/VBox/CustomBox
 @onready var settings_box: VBoxContainer = $UI/RightPanel/VBox/SettingsBox
 
@@ -56,33 +71,39 @@ const PAINT_SWATCHES: Array[Color] = [
 @onready var susp_btn: Button = $UI/RightPanel/VBox/CustomBox/SuspRow/SuspBtn
 @onready var action_btn: Button = $UI/RightPanel/VBox/ActionBtn
 @onready var card_row: HBoxContainer = $UI/BottomDock/Scroll/CardRow
+
 @onready var missions_modal: Panel = $UI/MissionsModal
+@onready var profile_modal: Panel = $UI/ProfileModal
+@onready var profile_body: Label = $UI/ProfileModal/VBox/Body
 
 var _all_vehicles: Array[VehicleData] = []
 var _filtered: Array[VehicleData] = []
 var _active_category := "All"
 var _browse_idx := 0
-var _active_tab := 0 # 0=STATS, 1=CUSTOMIZE, 2=SETTINGS
+var _active_tab := 0
 
 var _auto_rotate := true
 var _interior_view := false
 var _dragging := false
 var _orbit_yaw := 0.56
-var _orbit_pitch := -0.22
+var _orbit_pitch := -0.20
 var _cur_cam_pos := Vector3(0.0, 0.4, 8.8)
 var _cur_pivot_pos := Vector3(0.0, 1.55, 0.0)
 var _target_cam_dist := 8.8
 
-var _cat_buttons: Dictionary = {}
+var _nav_icons: Array[GarageWidgets.VectorIcon] = []
+var _cat_entries: Dictionary = {} # cat -> {"btn": Button, "icon": VectorIcon}
 var _stat_bars: Array[Dictionary] = []
 var _badge_labels: Array[Label] = []
-var _qs_buttons: Array[Button] = []
-var _set_buttons: Dictionary = {}
+var _qs_switches: Dictionary = {}
+var _set_switches: Dictionary = {}
+var _susp_btns: Array[Button] = []
+var _sound_icon: GarageWidgets.VectorIcon
 var _steer_val_lbl: Label
 var _brake_val_lbl: Label
 var _steer_slider: HSlider
 var _brake_slider: HSlider
-var _susp_preset_btn: Button
+var _auto_lbl: Label
 
 
 func _ready() -> void:
@@ -94,7 +115,9 @@ func _ready() -> void:
 			break
 
 	preview_car.set_showcase_mode(true)
+	thumb_car.set_showcase_mode(true)
 
+	_decorate_static_ui()
 	_build_category_buttons()
 	_build_stat_widgets()
 	_build_quick_settings()
@@ -105,21 +128,25 @@ func _ready() -> void:
 	drag_area.gui_input.connect(_on_drag_area_input)
 
 	# Top nav bar
-	nav_garage.pressed.connect(func() -> void: _set_right_tab(0); missions_modal.visible = false)
-	nav_missions.pressed.connect(func() -> void: missions_modal.visible = true)
-	nav_upgrade.pressed.connect(func() -> void: _set_right_tab(1); missions_modal.visible = false)
-	nav_customize.pressed.connect(func() -> void: _set_right_tab(1); missions_modal.visible = false)
-	nav_settings.pressed.connect(func() -> void: _set_right_tab(2); missions_modal.visible = false)
+	nav_garage.pressed.connect(func() -> void: _close_modals(); _set_right_tab(0))
+	nav_missions.pressed.connect(func() -> void: _close_modals(); missions_modal.visible = true)
+	nav_upgrade.pressed.connect(func() -> void: _close_modals(); _set_right_tab(1))
+	nav_customize.pressed.connect(func() -> void: _close_modals(); _set_right_tab(1))
+	nav_settings.pressed.connect(func() -> void: _close_modals(); _set_right_tab(2))
+	nav_profile.pressed.connect(_open_profile)
 	$UI/TopBar/Row/BackBtn.pressed.connect(func() -> void:
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 	)
-	$UI/TopBar/Row/DriveBtn.pressed.connect(_on_deploy_pressed)
+	fullscreen_btn.pressed.connect(_toggle_fullscreen)
 	coins_btn.pressed.connect(_request_ad_coins)
+	owned_pill.pressed.connect(_open_profile)
 	supply_ad_btn.pressed.connect(_request_ad_coins)
 
-	# Missions modal
+	# Modals
 	$UI/MissionsModal/VBox/Btns/CloseMissionsBtn.pressed.connect(func() -> void: missions_modal.visible = false)
 	$UI/MissionsModal/VBox/Btns/LaunchMissionsBtn.pressed.connect(_on_deploy_pressed)
+	$UI/ProfileModal/VBox/CloseProfileBtn.pressed.connect(func() -> void: profile_modal.visible = false)
+	$UI/RightPanel/VBox/QuickSettingsCard/VBox/HeaderRow/InfoBtn.pressed.connect(func() -> void: _set_right_tab(2))
 
 	# Center arrows & action bar
 	$UI/SidePrevBtn.pressed.connect(_prev_vehicle)
@@ -133,11 +160,12 @@ func _ready() -> void:
 		_interior_view = not _interior_view
 		if _interior_view:
 			_auto_rotate = false
-			_orbit_yaw = 0.0
-			_orbit_pitch = -0.05
+			# Rotate UAZ to face -Z (where Camera3D looks!) for forward cockpit view
+			_orbit_yaw = PI
+			_orbit_pitch = -0.04
 		else:
 			_orbit_yaw = 0.56
-			_orbit_pitch = -0.22
+			_orbit_pitch = -0.20
 		_sync_center_btns()
 	)
 	sound_btn.pressed.connect(func() -> void:
@@ -146,7 +174,7 @@ func _ready() -> void:
 		if SaveManager.sound_enabled and preview_car.car_audio != null:
 			preview_car.car_audio.play_horn_pulse(0.24, true)
 	)
-	$UI/CenterControls/TestDriveMiniBtn.pressed.connect(_on_deploy_pressed)
+	test_drive_btn.pressed.connect(_on_deploy_pressed)
 	$UI/CenterControls/DeployBtn.pressed.connect(_on_deploy_pressed)
 
 	# Right panel tabs
@@ -161,6 +189,8 @@ func _ready() -> void:
 			return
 		SaveManager.set_paint_color(v.id, c)
 		preview_car.set_paint_color(c)
+		thumb_car.set_paint_color(c)
+		_render_thumb_once()
 		_rebuild_cards()
 	)
 	wheel_btn.pressed.connect(func() -> void:
@@ -212,15 +242,152 @@ func _exit_tree() -> void:
 		SaveManager.settings_changed.disconnect(_sync_settings_ui)
 
 
+func _fmt_int(n: int) -> String:
+	var s := str(n)
+	if s.length() <= 3:
+		return s
+	var out := ""
+	var cnt := 0
+	for i in range(s.length() - 1, -1, -1):
+		if cnt > 0 and cnt % 3 == 0:
+			out = "," + out
+		out = s[i] + out
+		cnt += 1
+	return out
+
+
+func _close_modals() -> void:
+	missions_modal.visible = false
+	profile_modal.visible = false
+
+
+func _open_profile() -> void:
+	_close_modals()
+	var owned := 0
+	for v: VehicleData in _all_vehicles:
+		if SaveManager.is_unlocked(v.id):
+			owned += 1
+	var sel := SaveManager.get_selected_vehicle()
+	var sel_name := sel.display_name if sel != null else "Post-Apocalyptic UAZ"
+	var terrain_name: String = SaveManager.TERRAIN_NAMES[SaveManager.terrain_mode]
+	var susp_name: String = SaveManager.SUSPENSION_NAMES[SaveManager.suspension_preset]
+	profile_body.text = (
+		"Coins Balance: %s\n" % _fmt_int(SaveManager.coins)
+		+ "Vehicles Owned: %d / %d\n" % [owned, _all_vehicles.size()]
+		+ "Active Vehicle: %s\n\n" % sel_name
+		+ "Best Drift Score: %s\n" % _fmt_int(SaveManager.best_drift_score)
+		+ "Best Jump Distance: %.1f m\n\n" % SaveManager.best_jump_meters
+		+ "Terrain Mode: %s   |   Suspension: %s\n" % [terrain_name, susp_name]
+		+ "Transmission: %s   |   TC: %s   |   Stab: %s" % [
+			"AUTO" if SaveManager.auto_transmission else "MANUAL",
+			"ON" if SaveManager.traction_control else "OFF",
+			"ON" if SaveManager.stability_assist else "OFF",
+		]
+	)
+	profile_modal.visible = true
+
+
+func _toggle_fullscreen() -> void:
+	var cur := DisplayServer.window_get_mode()
+	if cur == DisplayServer.WINDOW_MODE_FULLSCREEN or cur == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
+func _decorate_static_ui() -> void:
+	# Military star emblem beside title
+	var star := GarageWidgets.VectorIcon.new()
+	star.setup("star_emblem", Color(1.0, 0.82, 0.16), Vector2(54, 54))
+	star.set_anchors_preset(Control.PRESET_FULL_RECT)
+	star_slot.add_child(star)
+
+	# Supply drop card emblem
+	var emb := GarageWidgets.VectorIcon.new()
+	emb.setup("coin", Color(1.0, 0.82, 0.16), Vector2(54, 54))
+	emb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	emblem_slot.add_child(emb)
+
+	# Top nav buttons (icon over label)
+	var nav_defs: Array[Dictionary] = [
+		{"btn": nav_garage,    "icon": "garage",    "lbl": "GARAGE"},
+		{"btn": nav_missions,  "icon": "missions",  "lbl": "MISSIONS"},
+		{"btn": nav_upgrade,   "icon": "upgrade",   "lbl": "UPGRADE"},
+		{"btn": nav_customize, "icon": "customize", "lbl": "CUSTOMIZE"},
+		{"btn": nav_settings,  "icon": "settings",  "lbl": "SETTINGS"},
+		{"btn": nav_profile,   "icon": "profile",   "lbl": "PROFILE"},
+	]
+	_nav_icons.clear()
+	for d: Dictionary in nav_defs:
+		var b: Button = d["btn"]
+		var col := VBoxContainer.new()
+		col.set_anchors_preset(Control.PRESET_FULL_RECT)
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_theme_constant_override("separation", 2)
+		var ic := GarageWidgets.VectorIcon.new()
+		ic.setup(String(d["icon"]), Color(0.95, 0.96, 0.98), Vector2(24, 24))
+		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var lb := Label.new()
+		lb.text = String(d["lbl"])
+		lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lb.add_theme_font_size_override("font_size", 11)
+		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(ic)
+		col.add_child(lb)
+		b.add_child(col)
+		b.set_meta("nav_label", lb)
+		_nav_icons.append(ic)
+
+	# Fullscreen button icon
+	var fs_ic := GarageWidgets.VectorIcon.new()
+	fs_ic.setup("fullscreen", Color(0.95, 0.96, 0.98), Vector2(22, 22))
+	fs_ic.set_anchors_preset(Control.PRESET_CENTER)
+	fs_ic.offset_left = -11
+	fs_ic.offset_top = -11
+	fs_ic.offset_right = 11
+	fs_ic.offset_bottom = 11
+	fullscreen_btn.add_child(fs_ic)
+
+	# Bottom center control pill icons
+	_fill_pill_btn(view360_btn, "orbit", "360° VIEW")
+	_fill_pill_btn(interior_btn, "interior", "INTERIOR")
+	_sound_icon = _fill_pill_btn(sound_btn, "sound", "SOUND")
+	_fill_pill_btn(test_drive_btn, "wheel", "TEST DRIVE")
+
+
+func _fill_pill_btn(btn: Button, icon_id: String, text_str: String) -> GarageWidgets.VectorIcon:
+	var row := HBoxContainer.new()
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 7)
+	var ic := GarageWidgets.VectorIcon.new()
+	ic.setup(icon_id, Color(0.96, 0.96, 0.98), Vector2(20, 20))
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var lb := Label.new()
+	lb.text = text_str
+	lb.add_theme_font_size_override("font_size", 13)
+	lb.add_theme_color_override("font_color", Color(0.96, 0.96, 0.98))
+	lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(ic)
+	row.add_child(lb)
+	btn.add_child(row)
+	btn.set_meta("pill_lbl", lb)
+	return ic
+
+
 func _process(delta: float) -> void:
 	if _auto_rotate and not _dragging and not _interior_view:
-		_orbit_yaw += 0.30 * delta
+		_orbit_yaw += 0.28 * delta
 	if turntable != null:
-		turntable.rotation.y = lerpf(turntable.rotation.y, _orbit_yaw, 1.0 - exp(-10.0 * delta))
+		turntable.rotation.y = lerpf(turntable.rotation.y, _orbit_yaw, 1.0 - exp(-9.0 * delta))
 
-	var t_pivot := Vector3(0.0, 1.98, 0.25) if _interior_view else Vector3(0.0, 1.55, 0.0)
-	var t_cam := Vector3(0.0, 0.04, 1.25) if _interior_view else Vector3(0.0, 0.42, _target_cam_dist)
-	var t_fov := 76.0 if _interior_view else 45.0
+	# Interior camera sits in the UAZ driver seat (verified clear ray through Body
+	# windshield opening & armored grate bars!) looking forward (-Z when yaw = PI).
+	var t_pivot := Vector3(-0.38, 2.12, -0.72) if _interior_view else Vector3(0.0, 1.55, 0.0)
+	var t_cam := Vector3(0.0, 0.0, 0.0) if _interior_view else Vector3(0.0, 0.42, _target_cam_dist)
+	var t_fov := 74.0 if _interior_view else 45.0
 
 	_cur_pivot_pos = _cur_pivot_pos.lerp(t_pivot, 1.0 - exp(-6.5 * delta))
 	_cur_cam_pos = _cur_cam_pos.lerp(t_cam, 1.0 - exp(-6.5 * delta))
@@ -233,25 +400,36 @@ func _process(delta: float) -> void:
 
 
 func _on_drag_area_input(event: InputEvent) -> void:
+	if missions_modal.visible or profile_modal.visible:
+		return
+	var dx := 0.0
+	var dy := 0.0
+	var moved := false
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			_dragging = mb.pressed
 	elif event is InputEventMouseMotion and _dragging:
 		var mm := event as InputEventMouseMotion
-		_orbit_yaw += mm.relative.x * 0.0085
-		var min_p := -0.25 if _interior_view else -0.50
-		var max_p := 0.22 if _interior_view else -0.05
-		_orbit_pitch = clampf(_orbit_pitch - mm.relative.y * 0.0045, min_p, max_p)
+		dx = mm.relative.x
+		dy = mm.relative.y
+		moved = true
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
 		_dragging = st.pressed
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
-		_orbit_yaw += sd.relative.x * 0.009
-		var min_p := -0.25 if _interior_view else -0.50
-		var max_p := 0.22 if _interior_view else -0.05
-		_orbit_pitch = clampf(_orbit_pitch - sd.relative.y * 0.0045, min_p, max_p)
+		dx = sd.relative.x
+		dy = sd.relative.y
+		moved = true
+
+	if moved:
+		_orbit_yaw += dx * 0.0085
+		if _interior_view:
+			_orbit_yaw = clampf(_orbit_yaw, PI - 0.72, PI + 0.72)
+			_orbit_pitch = clampf(_orbit_pitch - dy * 0.004, -0.22, 0.24)
+		else:
+			_orbit_pitch = clampf(_orbit_pitch - dy * 0.0045, -0.50, -0.05)
 
 
 func _prev_vehicle() -> void:
@@ -269,27 +447,62 @@ func _next_vehicle() -> void:
 
 
 func _sync_center_btns() -> void:
-	view360_btn.text = "360° VIEW: ON" if (_auto_rotate and not _interior_view) else "360° VIEW"
-	interior_btn.text = "EXTERIOR" if _interior_view else "INTERIOR"
-	sound_btn.text = "SOUND: ON" if SaveManager.sound_enabled else "SOUND: OFF"
-	interior_btn.add_theme_color_override("font_color", Color(1.0, 0.84, 0.22) if _interior_view else Color(0.95, 0.95, 0.96))
+	var v_lbl := view360_btn.get_meta("pill_lbl") as Label
+	if v_lbl != null:
+		v_lbl.text = "360° ON" if (_auto_rotate and not _interior_view) else "360° VIEW"
+		v_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.22) if (_auto_rotate and not _interior_view) else Color(0.96, 0.96, 0.98))
+	var i_lbl := interior_btn.get_meta("pill_lbl") as Label
+	if i_lbl != null:
+		i_lbl.text = "EXTERIOR" if _interior_view else "INTERIOR"
+		i_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.22) if _interior_view else Color(0.96, 0.96, 0.98))
+	var s_lbl := sound_btn.get_meta("pill_lbl") as Label
+	if s_lbl != null:
+		s_lbl.text = "SOUND" if SaveManager.sound_enabled else "MUTED"
+		s_lbl.add_theme_color_override("font_color", Color(0.96, 0.96, 0.98) if SaveManager.sound_enabled else Color(1.0, 0.44, 0.36))
+	if _sound_icon != null:
+		_sound_icon.icon_id = "sound" if SaveManager.sound_enabled else "sound_off"
+		_sound_icon.queue_redraw()
 
 
 func _build_category_buttons() -> void:
 	for ch in cat_list.get_children():
 		ch.queue_free()
-	_cat_buttons.clear()
+	_cat_entries.clear()
+
 	for cat: String in SaveManager.CATEGORIES:
 		var count := SaveManager.get_vehicles_by_category(cat).size()
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0, 46)
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.add_theme_font_size_override("font_size", 16)
-		var label_cat := "All Vehicles" if cat == "All" else cat
-		btn.text = "  %s  (%d)" % [label_cat, count]
-		btn.pressed.connect(func() -> void: _apply_category(cat, false))
+		btn.custom_minimum_size = Vector2(0, 48)
+		btn.focus_mode = Control.FOCUS_NONE
+		var row := HBoxContainer.new()
+		row.set_anchors_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 12
+		row.offset_right = -12
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 10)
+		var ic := GarageWidgets.VectorIcon.new()
+		var ic_id := "all_grid" if cat == "All" else ("armored" if cat.contains("Armor") else ("tanker" if cat.contains("Tank") else ("truck" if cat.contains("Truck") else "suv")))
+		ic.setup(ic_id, Color(0.95, 0.96, 0.98), Vector2(22, 22))
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var lbl := Label.new()
+		lbl.text = "All Vehicles" if cat == "All" else cat
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_size_override("font_size", 15)
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var cnt_lbl := Label.new()
+		cnt_lbl.text = "(%d)" % count
+		cnt_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		cnt_lbl.add_theme_font_size_override("font_size", 15)
+		cnt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(ic)
+		row.add_child(lbl)
+		row.add_child(cnt_lbl)
+		btn.add_child(row)
+		var captured_cat := cat
+		btn.pressed.connect(func() -> void: _apply_category(captured_cat, false))
 		cat_list.add_child(btn)
-		_cat_buttons[cat] = btn
+		_cat_entries[cat] = {"btn": btn, "icon": ic, "lbl": lbl, "cnt": cnt_lbl}
 
 
 func _build_stat_widgets() -> void:
@@ -298,20 +511,31 @@ func _build_stat_widgets() -> void:
 	_stat_bars.clear()
 	_badge_labels.clear()
 
-	var stat_defs: Array[String] = ["Top Speed", "Acceleration", "Offroad Grip", "Durability", "Handling"]
-	for label_txt: String in stat_defs:
+	var stat_defs: Array[Dictionary] = [
+		{"lbl": "Top Speed",    "icon": "speed"},
+		{"lbl": "Acceleration", "icon": "accel"},
+		{"lbl": "Offroad Grip", "icon": "grip"},
+		{"lbl": "Durability",   "icon": "shield"},
+		{"lbl": "Handling",     "icon": "wheel"},
+	]
+	for sd: Dictionary in stat_defs:
 		var col := VBoxContainer.new()
-		col.add_theme_constant_override("separation", 3)
+		col.add_theme_constant_override("separation", 4)
 		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", 8)
+		var ic := GarageWidgets.VectorIcon.new()
+		ic.setup(String(sd["icon"]), Color(0.96, 0.84, 0.34), Vector2(18, 18))
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var lbl := Label.new()
-		lbl.text = label_txt
+		lbl.text = String(sd["lbl"])
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.add_theme_font_size_override("font_size", 14)
-		lbl.add_theme_color_override("font_color", Color(0.9, 0.92, 0.94))
+		lbl.add_theme_color_override("font_color", Color(0.92, 0.94, 0.96))
 		var val_lbl := Label.new()
 		val_lbl.text = "0"
 		val_lbl.add_theme_font_size_override("font_size", 14)
-		val_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.28))
+		val_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.24))
+		top.add_child(ic)
 		top.add_child(lbl)
 		top.add_child(val_lbl)
 		col.add_child(top)
@@ -321,17 +545,11 @@ func _build_stat_widgets() -> void:
 		pb.show_percentage = false
 		pb.max_value = 100.0
 		var bg := StyleBoxFlat.new()
-		bg.bg_color = Color(0.14, 0.16, 0.2, 0.95)
-		bg.corner_radius_top_left = 6
-		bg.corner_radius_top_right = 6
-		bg.corner_radius_bottom_left = 6
-		bg.corner_radius_bottom_right = 6
+		bg.bg_color = Color(0.14, 0.16, 0.20, 0.95)
+		bg.set_corner_radius_all(6)
 		var fg := StyleBoxFlat.new()
 		fg.bg_color = Color(0.32, 0.92, 0.36, 1.0)
-		fg.corner_radius_top_left = 6
-		fg.corner_radius_top_right = 6
-		fg.corner_radius_bottom_left = 6
-		fg.corner_radius_bottom_right = 6
+		fg.set_corner_radius_all(6)
 		pb.add_theme_stylebox_override("background", bg)
 		pb.add_theme_stylebox_override("fill", fg)
 		col.add_child(pb)
@@ -339,6 +557,7 @@ func _build_stat_widgets() -> void:
 		stats_box.add_child(col)
 		_stat_bars.append({"bar": pb, "val": val_lbl, "fill": fg})
 
+	var badge_icons: Array[String] = ["axle", "grip", "shield", "weight"]
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 6)
@@ -346,24 +565,26 @@ func _build_stat_widgets() -> void:
 		var pan := PanelContainer.new()
 		pan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.12, 0.13, 0.16, 0.95)
-		sb.border_width_left = 1
-		sb.border_width_top = 1
-		sb.border_width_right = 1
-		sb.border_width_bottom = 1
-		sb.border_color = Color(0.95, 0.76, 0.2, 0.42)
-		sb.corner_radius_top_left = 8
-		sb.corner_radius_top_right = 8
-		sb.corner_radius_bottom_left = 8
-		sb.corner_radius_bottom_right = 8
+		sb.bg_color = Color(0.11, 0.12, 0.15, 0.96)
+		sb.border_color = Color(0.95, 0.78, 0.2, 0.38)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(8)
 		pan.add_theme_stylebox_override("panel", sb)
+		var vb := VBoxContainer.new()
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.add_theme_constant_override("separation", 2)
+		var ic := GarageWidgets.VectorIcon.new()
+		ic.setup(badge_icons[i], Color(0.96, 0.84, 0.34), Vector2(20, 20))
+		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		var b_lbl := Label.new()
 		b_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b_lbl.custom_minimum_size = Vector2(0, 44)
+		b_lbl.custom_minimum_size = Vector2(0, 32)
 		b_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		b_lbl.add_theme_font_size_override("font_size", 12)
-		b_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.65))
-		pan.add_child(b_lbl)
+		b_lbl.add_theme_font_size_override("font_size", 11)
+		b_lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.72))
+		vb.add_child(ic)
+		vb.add_child(b_lbl)
+		pan.add_child(vb)
 		grid.add_child(pan)
 		_badge_labels.append(b_lbl)
 	stats_box.add_child(grid)
@@ -372,61 +593,72 @@ func _build_stat_widgets() -> void:
 func _build_quick_settings() -> void:
 	for ch in qs_toggles.get_children():
 		ch.queue_free()
-	_qs_buttons.clear()
+	_qs_switches.clear()
 
 	var defs: Array[Dictionary] = [
-		{"key": "tc",    "label": "Traction Control"},
-		{"key": "stab",  "label": "Stability Assist"},
-		{"key": "auto",  "label": "Auto Transmission"},
-		{"key": "shake", "label": "Camera Shake"},
+		{"key": "tc",    "label": "Traction Control", "icon": "traction"},
+		{"key": "stab",  "label": "Stability Assist", "icon": "stability"},
+		{"key": "auto",  "label": "Auto Transmission","icon": "transmission"},
+		{"key": "shake", "label": "Camera Shake",     "icon": "shake"},
 	]
 	for d: Dictionary in defs:
 		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var ic := GarageWidgets.VectorIcon.new()
+		ic.setup(String(d["icon"]), Color(0.86, 0.88, 0.90), Vector2(18, 18))
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var lbl := Label.new()
 		lbl.text = String(d["label"])
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.add_theme_font_size_override("font_size", 14)
-		lbl.add_theme_color_override("font_color", Color(0.9, 0.92, 0.94))
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(78, 28)
-		btn.add_theme_font_size_override("font_size", 13)
+		lbl.add_theme_color_override("font_color", Color(0.92, 0.94, 0.96))
+		var sw := GarageWidgets.ToggleSwitch.new()
 		var k := String(d["key"])
-		btn.pressed.connect(func() -> void: _toggle_setting(k))
+		sw.toggled.connect(func(v: bool) -> void: _set_setting_val(k, v))
+		row.add_child(ic)
 		row.add_child(lbl)
-		row.add_child(btn)
+		row.add_child(sw)
 		qs_toggles.add_child(row)
-		_qs_buttons.append(btn)
+		_qs_switches[k] = sw
 
 
 func _build_settings_panel() -> void:
 	for ch in settings_box.get_children():
 		ch.queue_free()
-	_set_buttons.clear()
+	_set_switches.clear()
+	_susp_btns.clear()
 
 	var toggle_defs: Array[Dictionary] = [
-		{"key": "tc",    "label": "Traction Control"},
-		{"key": "stab",  "label": "Stability Assist"},
-		{"key": "auto",  "label": "Transmission"},
-		{"key": "shake", "label": "Camera Shake"},
+		{"key": "tc",    "label": "Traction Control", "icon": "traction"},
+		{"key": "stab",  "label": "Stability Assist", "icon": "stability"},
+		{"key": "auto",  "label": "Transmission",     "icon": "transmission"},
+		{"key": "shake", "label": "Camera Shake",     "icon": "shake"},
 	]
 	for d: Dictionary in toggle_defs:
 		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var ic := GarageWidgets.VectorIcon.new()
+		ic.setup(String(d["icon"]), Color(0.96, 0.84, 0.34), Vector2(18, 18))
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var lbl := Label.new()
 		lbl.text = String(d["label"])
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.add_theme_font_size_override("font_size", 15)
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(118, 36)
-		btn.add_theme_font_size_override("font_size", 14)
-		var k := String(d["key"])
-		btn.pressed.connect(func() -> void: _toggle_setting(k))
+		row.add_child(ic)
 		row.add_child(lbl)
-		row.add_child(btn)
+		if String(d["key"]) == "auto":
+			_auto_lbl = Label.new()
+			_auto_lbl.add_theme_font_size_override("font_size", 13)
+			_auto_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.24))
+			row.add_child(_auto_lbl)
+		var sw := GarageWidgets.ToggleSwitch.new()
+		var k := String(d["key"])
+		sw.toggled.connect(func(v: bool) -> void: _set_setting_val(k, v))
+		row.add_child(sw)
 		settings_box.add_child(row)
-		_set_buttons[k] = btn
+		_set_switches[k] = sw
 
-	var sep := HSeparator.new()
-	settings_box.add_child(sep)
+	settings_box.add_child(HSeparator.new())
 
 	# Steering Sensitivity slider
 	var st_top := HBoxContainer.new()
@@ -472,62 +704,67 @@ func _build_settings_panel() -> void:
 	)
 	settings_box.add_child(_brake_slider)
 
-	# Suspension Preset cycle
-	var su_row := HBoxContainer.new()
+	# Suspension segmented buttons (SOFT | BALANCED | STIFF)
 	var su_lbl := Label.new()
-	su_lbl.text = "Suspension Setup"
-	su_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	su_lbl.text = "Suspension Configuration"
 	su_lbl.add_theme_font_size_override("font_size", 15)
-	_susp_preset_btn = Button.new()
-	_susp_preset_btn.custom_minimum_size = Vector2(138, 38)
-	_susp_preset_btn.add_theme_font_size_override("font_size", 14)
-	_susp_preset_btn.pressed.connect(func() -> void:
-		var nxt := (SaveManager.suspension_preset + 1) % SaveManager.SUSPENSION_NAMES.size()
-		SaveManager.set_suspension_preset(nxt)
-	)
-	su_row.add_child(su_lbl)
-	su_row.add_child(_susp_preset_btn)
+	su_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.22))
+	settings_box.add_child(su_lbl)
+
+	var su_row := HBoxContainer.new()
+	su_row.add_theme_constant_override("separation", 6)
+	for i in range(SaveManager.SUSPENSION_NAMES.size()):
+		var sb := Button.new()
+		sb.text = SaveManager.SUSPENSION_NAMES[i].to_upper()
+		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sb.custom_minimum_size = Vector2(0, 38)
+		sb.focus_mode = Control.FOCUS_NONE
+		sb.add_theme_font_size_override("font_size", 13)
+		var preset_i := i
+		sb.pressed.connect(func() -> void: SaveManager.set_suspension_preset(preset_i))
+		su_row.add_child(sb)
+		_susp_btns.append(sb)
 	settings_box.add_child(su_row)
 
+	var reset_btn := Button.new()
+	reset_btn.text = "RESET HANDLING TUNING"
+	reset_btn.custom_minimum_size = Vector2(0, 38)
+	reset_btn.focus_mode = Control.FOCUS_NONE
+	reset_btn.add_theme_font_size_override("font_size", 13)
+	reset_btn.pressed.connect(func() -> void:
+		SaveManager.set_traction_control(true)
+		SaveManager.set_stability_assist(true)
+		SaveManager.set_auto_transmission(true)
+		SaveManager.set_camera_shake_enabled(true)
+		SaveManager.set_steer_sensitivity(1.0)
+		SaveManager.set_brake_sensitivity(1.0)
+		SaveManager.set_suspension_preset(1)
+	)
+	settings_box.add_child(reset_btn)
 
-func _toggle_setting(key: String) -> void:
+
+func _set_setting_val(key: String, val: bool) -> void:
 	match key:
-		"tc": SaveManager.set_traction_control(not SaveManager.traction_control)
-		"stab": SaveManager.set_stability_assist(not SaveManager.stability_assist)
-		"auto": SaveManager.set_auto_transmission(not SaveManager.auto_transmission)
-		"shake": SaveManager.set_camera_shake_enabled(not SaveManager.camera_shake_enabled)
-
-
-func _style_toggle(btn: Button, on: bool, on_text: String = "ON", off_text: String = "OFF") -> void:
-	btn.text = on_text if on else off_text
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.16, 0.78, 0.28, 1.0) if on else Color(0.24, 0.26, 0.30, 1.0)
-	sb.corner_radius_top_left = 12
-	sb.corner_radius_top_right = 12
-	sb.corner_radius_bottom_left = 12
-	sb.corner_radius_bottom_right = 12
-	btn.add_theme_stylebox_override("normal", sb)
-	btn.add_theme_stylebox_override("hover", sb)
-	btn.add_theme_stylebox_override("pressed", sb)
-	btn.add_theme_color_override("font_color", Color(1, 1, 1))
+		"tc": SaveManager.set_traction_control(val)
+		"stab": SaveManager.set_stability_assist(val)
+		"auto": SaveManager.set_auto_transmission(val)
+		"shake": SaveManager.set_camera_shake_enabled(val)
 
 
 func _sync_settings_ui() -> void:
-	if _qs_buttons.size() >= 4:
-		_style_toggle(_qs_buttons[0], SaveManager.traction_control)
-		_style_toggle(_qs_buttons[1], SaveManager.stability_assist)
-		_style_toggle(_qs_buttons[2], SaveManager.auto_transmission)
-		_style_toggle(_qs_buttons[3], SaveManager.camera_shake_enabled)
-
-	if _set_buttons.has("tc"):
-		_style_toggle(_set_buttons["tc"], SaveManager.traction_control)
-	if _set_buttons.has("stab"):
-		_style_toggle(_set_buttons["stab"], SaveManager.stability_assist)
-	if _set_buttons.has("auto"):
-		_style_toggle(_set_buttons["auto"], SaveManager.auto_transmission, "AUTO", "MANUAL")
-	if _set_buttons.has("shake"):
-		_style_toggle(_set_buttons["shake"], SaveManager.camera_shake_enabled)
-
+	var state_map: Dictionary = {
+		"tc": SaveManager.traction_control,
+		"stab": SaveManager.stability_assist,
+		"auto": SaveManager.auto_transmission,
+		"shake": SaveManager.camera_shake_enabled,
+	}
+	for k: String in ["tc", "stab", "auto", "shake"]:
+		if _qs_switches.has(k):
+			(_qs_switches[k] as GarageWidgets.ToggleSwitch).set_state(bool(state_map[k]))
+		if _set_switches.has(k):
+			(_set_switches[k] as GarageWidgets.ToggleSwitch).set_state(bool(state_map[k]))
+	if _auto_lbl != null:
+		_auto_lbl.text = "AUTO" if SaveManager.auto_transmission else "MANUAL"
 	if _steer_slider != null:
 		_steer_slider.set_value_no_signal(SaveManager.steer_sensitivity)
 	if _steer_val_lbl != null:
@@ -536,10 +773,11 @@ func _sync_settings_ui() -> void:
 		_brake_slider.set_value_no_signal(SaveManager.brake_sensitivity)
 	if _brake_val_lbl != null:
 		_brake_val_lbl.text = "%.2f×" % SaveManager.brake_sensitivity
-	if _susp_preset_btn != null:
-		_susp_preset_btn.text = SaveManager.SUSPENSION_NAMES[SaveManager.suspension_preset].to_upper()
-
-	# Refresh stat bars so traction/suspension changes reflect immediately
+	for i in range(_susp_btns.size()):
+		var act := (i == SaveManager.suspension_preset)
+		_susp_btns[i].add_theme_stylebox_override("normal", _tab_style(act))
+		_susp_btns[i].add_theme_stylebox_override("hover", _tab_style(act))
+		_susp_btns[i].add_theme_color_override("font_color", Color(0.08, 0.06, 0.02) if act else Color(0.92, 0.94, 0.96))
 	if not _filtered.is_empty():
 		_update_stats_only()
 
@@ -549,19 +787,14 @@ func _build_paint_swatches() -> void:
 		ch.queue_free()
 	for sw: Color in PAINT_SWATCHES:
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0, 34)
+		btn.custom_minimum_size = Vector2(0, 36)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.focus_mode = Control.FOCUS_NONE
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = sw
-		sb.border_width_left = 2
-		sb.border_width_top = 2
-		sb.border_width_right = 2
-		sb.border_width_bottom = 2
-		sb.border_color = Color(1, 1, 1, 0.48)
-		sb.corner_radius_top_left = 6
-		sb.corner_radius_top_right = 6
-		sb.corner_radius_bottom_left = 6
-		sb.corner_radius_bottom_right = 6
+		sb.border_color = Color(1, 1, 1, 0.5)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(6)
 		btn.add_theme_stylebox_override("normal", sb)
 		btn.add_theme_stylebox_override("hover", sb)
 		btn.add_theme_stylebox_override("pressed", sb)
@@ -573,6 +806,8 @@ func _build_paint_swatches() -> void:
 			SaveManager.set_paint_color(v.id, chosen)
 			color_picker.color = chosen
 			preview_car.set_paint_color(chosen)
+			thumb_car.set_paint_color(chosen)
+			_render_thumb_once()
 			_rebuild_cards()
 		)
 		swatch_row.add_child(btn)
@@ -581,7 +816,7 @@ func _build_paint_swatches() -> void:
 func _set_right_tab(tab_idx: int) -> void:
 	_active_tab = tab_idx
 	stats_box.visible = (tab_idx == 0)
-	quick_settings_box.visible = (tab_idx == 0)
+	quick_settings_card.visible = (tab_idx == 0)
 	custom_box.visible = (tab_idx == 1)
 	settings_box.visible = (tab_idx == 2)
 
@@ -592,29 +827,32 @@ func _set_right_tab(tab_idx: int) -> void:
 		tabs[i].add_theme_stylebox_override("hover", _tab_style(act))
 		tabs[i].add_theme_color_override("font_color", Color(0.08, 0.06, 0.02) if act else Color(0.92, 0.94, 0.96))
 
-	var navs: Array[Button] = [nav_garage, nav_upgrade, nav_customize, nav_settings]
-	var nav_act: Array[bool] = [tab_idx == 0, tab_idx == 1, tab_idx == 1, tab_idx == 2]
+	var navs: Array[Button] = [nav_garage, nav_missions, nav_upgrade, nav_customize, nav_settings, nav_profile]
+	var nav_act: Array[bool] = [tab_idx == 0, false, tab_idx == 1, tab_idx == 1, tab_idx == 2, false]
 	for i in range(navs.size()):
-		navs[i].add_theme_stylebox_override("normal", _nav_style(nav_act[i]))
-		navs[i].add_theme_stylebox_override("hover", _nav_style(nav_act[i]))
-		navs[i].add_theme_color_override("font_color", Color(0.08, 0.06, 0.02) if nav_act[i] else Color(0.95, 0.95, 0.96))
+		var a := nav_act[i]
+		navs[i].add_theme_stylebox_override("normal", _nav_style(a))
+		navs[i].add_theme_stylebox_override("hover", _nav_style(a))
+		var fg := Color(0.08, 0.06, 0.02) if a else Color(0.95, 0.96, 0.98)
+		if i < _nav_icons.size():
+			_nav_icons[i].set_tint(fg)
+		var lb := navs[i].get_meta("nav_label") as Label
+		if lb != null:
+			lb.add_theme_color_override("font_color", fg)
 
 
 func _tab_style(active: bool) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.96, 0.76, 0.14, 1.0) if active else Color(0.14, 0.16, 0.2, 0.94)
-	sb.corner_radius_top_left = 8
-	sb.corner_radius_top_right = 8
-	sb.corner_radius_bottom_left = 8
-	sb.corner_radius_bottom_right = 8
+	sb.bg_color = Color(0.98, 0.78, 0.14, 1.0) if active else Color(0.14, 0.16, 0.20, 0.94)
+	sb.set_corner_radius_all(8)
 	return sb
 
 
 func _nav_style(active: bool) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.96, 0.76, 0.14, 1.0) if active else Color(0.09, 0.10, 0.13, 0.0)
+	sb.bg_color = Color(0.98, 0.78, 0.14, 1.0) if active else Color(0.0, 0.0, 0.0, 0.0)
 	sb.border_width_bottom = 3 if active else 0
-	sb.border_color = Color(1.0, 0.9, 0.45, 1.0)
+	sb.border_color = Color(1.0, 0.92, 0.48, 1.0)
 	sb.corner_radius_top_left = 6
 	sb.corner_radius_top_right = 6
 	return sb
@@ -622,16 +860,13 @@ func _nav_style(active: bool) -> StyleBoxFlat:
 
 func _cat_style(active: bool) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.96, 0.76, 0.14, 1.0) if active else Color(0.11, 0.13, 0.16, 0.88)
+	sb.bg_color = Color(0.98, 0.78, 0.14, 1.0) if active else Color(0.10, 0.12, 0.15, 0.9)
+	sb.border_color = Color(1.0, 0.92, 0.52, 1.0) if active else Color(1, 1, 1, 0.16)
 	sb.border_width_left = 3 if active else 1
 	sb.border_width_top = 2 if active else 1
 	sb.border_width_right = 2 if active else 1
 	sb.border_width_bottom = 2 if active else 1
-	sb.border_color = Color(1.0, 0.9, 0.48, 1.0) if active else Color(1, 1, 1, 0.16)
-	sb.corner_radius_top_left = 8
-	sb.corner_radius_top_right = 8
-	sb.corner_radius_bottom_left = 8
-	sb.corner_radius_bottom_right = 8
+	sb.set_corner_radius_all(8)
 	return sb
 
 
@@ -644,13 +879,17 @@ func _apply_category(cat: String, keep_selected: bool) -> void:
 			if _filtered[i].id == SaveManager.selected_vehicle_id:
 				_browse_idx = i
 				break
-	for k: Variant in _cat_buttons.keys():
+	for k: Variant in _cat_entries.keys():
 		var ks := String(k)
-		var btn: Button = _cat_buttons[k]
+		var entry: Dictionary = _cat_entries[k]
 		var is_act := (ks == cat)
-		btn.add_theme_stylebox_override("normal", _cat_style(is_act))
-		btn.add_theme_stylebox_override("hover", _cat_style(is_act))
-		btn.add_theme_color_override("font_color", Color(0.08, 0.06, 0.02) if is_act else Color(0.92, 0.94, 0.96))
+		var b: Button = entry["btn"]
+		b.add_theme_stylebox_override("normal", _cat_style(is_act))
+		b.add_theme_stylebox_override("hover", _cat_style(is_act))
+		var fg := Color(0.08, 0.06, 0.02) if is_act else Color(0.92, 0.94, 0.96)
+		(entry["icon"] as GarageWidgets.VectorIcon).set_tint(fg)
+		(entry["lbl"] as Label).add_theme_color_override("font_color", fg)
+		(entry["cnt"] as Label).add_theme_color_override("font_color", fg)
 	_refresh()
 
 
@@ -690,7 +929,7 @@ func _request_ad_coins() -> void:
 
 
 func _on_ad_reward(amount: int) -> void:
-	supply_ad_btn.text = "★ FREE +%d COINS (AD)" % amount
+	supply_ad_btn.text = "FREE +%d COINS" % amount
 	_refresh()
 
 
@@ -699,8 +938,13 @@ func _on_ad_failed(reason: String) -> void:
 
 
 func _on_coins_changed(_c: int) -> void:
-	coins_btn.text = "%d  +" % SaveManager.coins
+	coins_btn.text = "%s  +" % _fmt_int(SaveManager.coins)
 	_refresh()
+
+
+func _render_thumb_once() -> void:
+	if thumb_vp != null:
+		thumb_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _update_stats_only() -> void:
@@ -753,9 +997,17 @@ func _refresh() -> void:
 		return
 	var cfg := SaveManager.get_vehicle_config(v.id)
 	preview_car.apply_vehicle_config(cfg)
+	thumb_car.apply_vehicle_config(cfg)
+	_render_thumb_once()
+
+	var owned := 0
+	for av: VehicleData in _all_vehicles:
+		if SaveManager.is_unlocked(av.id):
+			owned += 1
+	owned_pill.text = "%d / %d" % [owned, _all_vehicles.size()]
 
 	_target_cam_dist = clampf(v.chassis_length * 1.42 + 1.65, 8.2, 13.8)
-	coins_btn.text = "%d  +" % SaveManager.coins
+	coins_btn.text = "%s  +" % _fmt_int(SaveManager.coins)
 	name_label.text = v.display_name
 	var drive_txt := "AWD" if v.awd_default else "RWD"
 	sub_label.text = "%s  ·  OFF-ROAD  ·  %s" % [v.category.to_upper(), drive_txt]
@@ -771,7 +1023,7 @@ func _refresh() -> void:
 	var unlocked := SaveManager.is_unlocked(v.id)
 	var is_equipped := (v.id == SaveManager.selected_vehicle_id)
 	if not unlocked:
-		action_btn.text = "BUY (%d COINS)" % v.price
+		action_btn.text = "BUY (%s COINS)" % _fmt_int(v.price)
 		action_btn.disabled = SaveManager.coins < v.price
 	elif is_equipped:
 		action_btn.text = "EQUIPPED ✓"
@@ -804,79 +1056,82 @@ func _rebuild_cards() -> void:
 		card_row.remove_child(ch)
 		ch.queue_free()
 
+	var thumb_tex: Texture2D = thumb_vp.get_texture() if thumb_vp != null else null
+
 	for i in range(_filtered.size()):
 		var v := _filtered[i]
 		var is_cur := (i == _browse_idx)
 		var unlocked := SaveManager.is_unlocked(v.id)
 		var equipped := (v.id == SaveManager.selected_vehicle_id)
-		var paint := SaveManager.get_paint_color(v.id)
 
 		var card := Button.new()
-		card.custom_minimum_size = Vector2(228, 118)
+		card.custom_minimum_size = Vector2(238, 128)
 		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card.focus_mode = Control.FOCUS_NONE
 
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.18, 0.16, 0.10, 0.96) if is_cur else Color(0.09, 0.11, 0.14, 0.92)
-		sb.border_width_left = 3 if is_cur else 1
-		sb.border_width_top = 3 if is_cur else 1
-		sb.border_width_right = 3 if is_cur else 1
-		sb.border_width_bottom = 3 if is_cur else 1
-		sb.border_color = Color(1.0, 0.80, 0.18, 1.0) if is_cur else (Color(0.32, 0.88, 0.45, 0.6) if equipped else Color(1, 1, 1, 0.18))
-		sb.corner_radius_top_left = 10
-		sb.corner_radius_top_right = 10
-		sb.corner_radius_bottom_left = 10
-		sb.corner_radius_bottom_right = 10
+		sb.bg_color = Color(0.16, 0.14, 0.08, 0.98) if is_cur else Color(0.08, 0.10, 0.13, 0.94)
+		sb.border_color = Color(1.0, 0.82, 0.16, 1.0) if is_cur else (Color(0.32, 0.88, 0.45, 0.65) if equipped else Color(1, 1, 1, 0.2))
+		sb.set_border_width_all(3 if is_cur else 1)
+		sb.set_corner_radius_all(12)
 		card.add_theme_stylebox_override("normal", sb)
 		card.add_theme_stylebox_override("hover", sb)
 		card.add_theme_stylebox_override("pressed", sb)
 
 		var vbox := VBoxContainer.new()
 		vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-		vbox.offset_left = 10
-		vbox.offset_right = -10
-		vbox.offset_top = 8
-		vbox.offset_bottom = -8
+		vbox.offset_left = 7
+		vbox.offset_right = -7
+		vbox.offset_top = 7
+		vbox.offset_bottom = -6
 		vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vbox.add_theme_constant_override("separation", 4)
+		vbox.add_theme_constant_override("separation", 3)
 
-		var swatch := ColorRect.new()
-		swatch.custom_minimum_size = Vector2(0, 38)
-		swatch.color = paint
-		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var pips := Label.new()
-		pips.set_anchors_preset(Control.PRESET_FULL_RECT)
-		pips.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		pips.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		pips.add_theme_color_override("font_color", Color(1, 1, 1, 0.96))
-		pips.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-		pips.add_theme_constant_override("outline_size", 4)
-		pips.add_theme_font_size_override("font_size", 16)
-		pips.text = "%s  %s" % [_axle_label(v.axle_count), "●".repeat(v.axle_count)]
-		pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		swatch.add_child(pips)
-		vbox.add_child(swatch)
+		# Real 3D vehicle thumbnail preview!
+		var preview_wrap := Control.new()
+		preview_wrap.custom_minimum_size = Vector2(0, 74)
+		preview_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		preview_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var tr := TextureRect.new()
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.texture = thumb_tex
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		preview_wrap.add_child(tr)
+
+		if equipped:
+			var chk := GarageWidgets.VectorIcon.new()
+			chk.setup("check", Color(1, 1, 1), Vector2(22, 22))
+			chk.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			chk.offset_left = -26
+			chk.offset_top = 4
+			chk.offset_right = -4
+			chk.offset_bottom = 26
+			preview_wrap.add_child(chk)
+		vbox.add_child(preview_wrap)
 
 		var nm := Label.new()
 		nm.text = v.display_name
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		nm.add_theme_font_size_override("font_size", 15)
-		nm.add_theme_color_override("font_color", Color(1.0, 0.92, 0.62) if is_cur else Color(0.95, 0.95, 0.96))
+		nm.add_theme_font_size_override("font_size", 14)
+		nm.add_theme_color_override("font_color", Color(1.0, 0.94, 0.68) if is_cur else Color(0.95, 0.95, 0.96))
 		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vbox.add_child(nm)
 
 		var st := Label.new()
 		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		st.add_theme_font_size_override("font_size", 13)
+		st.add_theme_font_size_override("font_size", 12)
 		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if equipped:
-			st.text = "EQUIPPED ✓"
+			st.text = "EQUIPPED"
 			st.add_theme_color_override("font_color", Color(0.36, 0.98, 0.52))
 		elif unlocked:
 			st.text = "OWNED · %s" % v.category
 			st.add_theme_color_override("font_color", Color(0.62, 0.86, 1.0))
 		else:
-			st.text = "%d COINS" % v.price
+			st.text = "%s COINS" % _fmt_int(v.price)
 			st.add_theme_color_override("font_color", Color(1.0, 0.82, 0.24))
 		vbox.add_child(st)
 

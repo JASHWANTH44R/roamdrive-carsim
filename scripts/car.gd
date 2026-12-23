@@ -420,6 +420,9 @@ func set_wheel_style(style_idx: int) -> void:
 func set_showcase_mode(enabled: bool) -> void:
 	showcase_mode = enabled
 	freeze = enabled
+	if enabled:
+		headlight_mode = 1
+		_update_lights()
 	if car_audio != null:
 		car_audio.set_muted(enabled)
 	if smoke_rl != null:
@@ -692,7 +695,8 @@ func _physics_process(delta: float) -> void:
 	if diff_lock:
 		max_steer *= 0.85
 	var target_angle := steer_in * max_steer
-	var steer_rate := deg_to_rad(steer_speed_deg) * lerpf(1.0, high_speed_steer_factor, speed_t) * SaveManager.steer_sensitivity
+	var steer_sens_mult := lerpf(0.65, 1.55, (SaveManager.steer_sensitivity - 0.5) / 1.5)
+	var steer_rate := deg_to_rad(steer_speed_deg) * lerpf(1.0, high_speed_steer_factor, speed_t) * steer_sens_mult
 	if absf(steer_in) < 0.01:
 		steer_rate *= steer_return_factor
 	_steer_angle = move_toward(_steer_angle, target_angle, steer_rate * delta)

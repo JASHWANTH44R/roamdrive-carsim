@@ -255,4 +255,3 @@ reset_car={
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
 occlusion_culling/use_occlusion_culling=true
-anti_aliasing/quality/msaa_3d=0
