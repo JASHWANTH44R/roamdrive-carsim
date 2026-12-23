@@ -1,119 +1,40 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1_hud"]
 [ext_resource type="Script" path="res://scripts/minimap.gd" id="2_map"]
 
-[sub_resource type="StyleBoxFlat" id="SB_steer"]
-bg_color = Color(0.08, 0.11, 0.16, 0.55)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(1, 1, 1, 0.35)
-corner_radius_top_left = 40
-corner_radius_top_right = 40
-corner_radius_bottom_right = 40
-corner_radius_bottom_left = 40
-
-[sub_resource type="StyleBoxFlat" id="SB_gas"]
-bg_color = Color(0.1, 0.55, 0.3, 0.62)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.75, 1, 0.85, 0.55)
-corner_radius_top_left = 36
-corner_radius_top_right = 36
-corner_radius_bottom_right = 36
-corner_radius_bottom_left = 36
-
-[sub_resource type="StyleBoxFlat" id="SB_brake"]
-bg_color = Color(0.62, 0.13, 0.11, 0.62)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(1, 0.8, 0.78, 0.55)
-corner_radius_top_left = 36
-corner_radius_top_right = 36
-corner_radius_bottom_right = 36
-corner_radius_bottom_left = 36
-
-[sub_resource type="StyleBoxFlat" id="SB_handbrake"]
-bg_color = Color(0.72, 0.46, 0.06, 0.62)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(1, 0.92, 0.7, 0.55)
-corner_radius_top_left = 30
-corner_radius_top_right = 30
-corner_radius_bottom_right = 30
-corner_radius_bottom_left = 30
-
-[sub_resource type="StyleBoxFlat" id="SB_small"]
-bg_color = Color(0.08, 0.11, 0.16, 0.62)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(1, 1, 1, 0.4)
-corner_radius_top_left = 24
-corner_radius_top_right = 24
-corner_radius_bottom_right = 24
-corner_radius_bottom_left = 24
-
-[sub_resource type="StyleBoxFlat" id="SB_cluster"]
-bg_color = Color(0.05, 0.07, 0.12, 0.62)
+[sub_resource type="StyleBoxFlat" id="SB_card"]
+bg_color = Color(0.05, 0.06, 0.09, 0.78)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(1, 1, 1, 0.28)
-corner_radius_top_left = 24
-corner_radius_top_right = 24
-corner_radius_bottom_right = 24
-corner_radius_bottom_left = 24
-
-[sub_resource type="StyleBoxFlat" id="SB_gear"]
-bg_color = Color(0.14, 0.18, 0.26, 0.85)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(1, 0.85, 0.4, 0.65)
+border_color = Color(0.68, 0.72, 0.78, 0.45)
 corner_radius_top_left = 14
 corner_radius_top_right = 14
 corner_radius_bottom_right = 14
 corner_radius_bottom_left = 14
 
 [sub_resource type="StyleBoxFlat" id="SB_bar_bg"]
-bg_color = Color(0.12, 0.15, 0.22, 0.8)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-
-[sub_resource type="StyleBoxFlat" id="SB_rpm_fill"]
-bg_color = Color(0.24, 0.86, 0.48, 0.95)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-
-[sub_resource type="StyleBoxFlat" id="SB_grace_fill"]
-bg_color = Color(1, 0.72, 0.16, 0.95)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
+bg_color = Color(0.14, 0.16, 0.20, 0.9)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
 
 [sub_resource type="StyleBoxFlat" id="SB_hp_fill"]
-bg_color = Color(0.24, 0.86, 0.48, 0.95)
-corner_radius_top_left = 5
-corner_radius_top_right = 5
-corner_radius_bottom_right = 5
-corner_radius_bottom_left = 5
+bg_color = Color(0.24, 0.86, 0.44, 0.95)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="SB_fuel_fill"]
+bg_color = Color(0.98, 0.68, 0.16, 0.95)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
 
 [node name="HUD" type="CanvasLayer"]
 layer = 10
@@ -128,346 +49,35 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="SteerLeft" type="Panel" parent="Root"]
-layout_mode = 1
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 56.0
-offset_top = -292.0
-offset_right = 296.0
-offset_bottom = -52.0
-grow_vertical = 0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_steer")
-
-[node name="Label" type="Label" parent="Root/SteerLeft"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 1, 1, 0.95)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 46
-text = "LEFT"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="SteerRight" type="Panel" parent="Root"]
-layout_mode = 1
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 320.0
-offset_top = -292.0
-offset_right = 560.0
-offset_bottom = -52.0
-grow_vertical = 0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_steer")
-
-[node name="Label" type="Label" parent="Root/SteerRight"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 1, 1, 0.95)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 46
-text = "RIGHT"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="HandbrakeButton" type="Panel" parent="Root"]
-layout_mode = 1
-anchors_preset = 3
-anchor_left = 1.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -704.0
-offset_top = -220.0
-offset_right = -496.0
-offset_bottom = -52.0
-grow_horizontal = 0
-grow_vertical = 0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_handbrake")
-
-[node name="Label" type="Label" parent="Root/HandbrakeButton"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.97, 0.88, 0.97)
-theme_override_colors/font_outline_color = Color(0.15, 0.08, 0, 0.7)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 30
-text = "DRIFT /
-HBRAKE"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="BrakeButton" type="Panel" parent="Root"]
-layout_mode = 1
-anchors_preset = 3
-anchor_left = 1.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -472.0
-offset_top = -320.0
-offset_right = -268.0
-offset_bottom = -52.0
-grow_horizontal = 0
-grow_vertical = 0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_brake")
-
-[node name="Label" type="Label" parent="Root/BrakeButton"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.94, 0.93, 0.97)
-theme_override_colors/font_outline_color = Color(0.15, 0, 0, 0.7)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 36
-text = "BRAKE
-REVERSE"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="GasButton" type="Panel" parent="Root"]
-layout_mode = 1
-anchors_preset = 3
-anchor_left = 1.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -244.0
-offset_top = -360.0
-offset_right = -40.0
-offset_bottom = -52.0
-grow_horizontal = 0
-grow_vertical = 0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_gas")
-
-[node name="Label" type="Label" parent="Root/GasButton"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.95, 1, 0.96, 0.97)
-theme_override_colors/font_outline_color = Color(0, 0.15, 0.06, 0.7)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 40
-text = "GAS"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="PauseButton" type="Panel" parent="Root"]
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -126.0
-offset_top = 34.0
-offset_right = -40.0
-offset_bottom = 118.0
-grow_horizontal = 0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_small")
-
-[node name="Label" type="Label" parent="Root/PauseButton"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 1, 1, 0.96)
-theme_override_font_sizes/font_size = 34
-text = "||"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="CameraButton" type="Panel" parent="Root"]
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -362.0
-offset_top = 34.0
-offset_right = -140.0
-offset_bottom = 118.0
-grow_horizontal = 0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_small")
-
-[node name="Label" type="Label" parent="Root/CameraButton"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 1, 1, 0.96)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 26
-text = "CAM: CHASE"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="ResetButton" type="Panel" parent="Root"]
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -362.0
-offset_top = 132.0
-offset_right = -40.0
-offset_bottom = 204.0
-grow_horizontal = 0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_small")
-
-[node name="Label" type="Label" parent="Root/ResetButton"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 1, 1, 0.96)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 26
-text = "RESET / REPAIR"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Minimap" type="Control" parent="Root"]
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -256.0
-offset_top = 222.0
-offset_right = -40.0
-offset_bottom = 438.0
-grow_horizontal = 0
-mouse_filter = 2
-script = ExtResource("2_map")
-
-[node name="SpeedCluster" type="Panel" parent="Root"]
-layout_mode = 1
-anchors_preset = 0
-offset_left = 40.0
-offset_top = 34.0
-offset_right = 382.0
-offset_bottom = 208.0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_cluster")
-
-[node name="SpeedValue" type="Label" parent="Root/SpeedCluster"]
+[node name="TopLeftCard" type="Panel" parent="Root"]
 layout_mode = 1
 anchors_preset = 0
 offset_left = 22.0
-offset_top = 10.0
-offset_right = 198.0
-offset_bottom = 96.0
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0.02, 0.04, 0.08, 0.9)
-theme_override_constants/outline_size = 10
-theme_override_font_sizes/font_size = 72
-text = "0"
-horizontal_alignment = 2
-vertical_alignment = 1
-
-[node name="UnitLabel" type="Label" parent="Root/SpeedCluster"]
-layout_mode = 1
-anchors_preset = 0
-offset_left = 126.0
-offset_top = 82.0
-offset_right = 216.0
-offset_bottom = 112.0
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.76, 0.84, 0.96, 0.88)
-theme_override_font_sizes/font_size = 20
-text = "km/h"
-horizontal_alignment = 1
-
-[node name="GearBadge" type="Panel" parent="Root/SpeedCluster"]
-layout_mode = 1
-anchors_preset = 0
-offset_left = 228.0
 offset_top = 18.0
-offset_right = 318.0
-offset_bottom = 102.0
+offset_right = 466.0
+offset_bottom = 216.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_gear")
+theme_override_styles/panel = SubResource("SB_card")
 
-[node name="GearLabel" type="Label" parent="Root/SpeedCluster/GearBadge"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.96, 0.82, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 48
-text = "N"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="RpmBar" type="ProgressBar" parent="Root/SpeedCluster"]
+[node name="HpTag" type="Label" parent="Root/TopLeftCard"]
 layout_mode = 1
 anchors_preset = 0
-offset_left = 24.0
-offset_top = 118.0
-offset_right = 318.0
-offset_bottom = 134.0
+offset_left = 14.0
+offset_top = 12.0
+offset_right = 72.0
+offset_bottom = 34.0
 mouse_filter = 2
-theme_override_styles/background = SubResource("SB_bar_bg")
-theme_override_styles/fill = SubResource("SB_rpm_fill")
-max_value = 100.0
-value = 0.0
-show_percentage = false
+theme_override_colors/font_color = Color(0.86, 0.9, 0.96, 0.9)
+theme_override_font_sizes/font_size = 15
+text = "COND"
 
-[node name="HealthBar" type="ProgressBar" parent="Root/SpeedCluster"]
+[node name="HealthBar" type="ProgressBar" parent="Root/TopLeftCard"]
 layout_mode = 1
 anchors_preset = 0
-offset_left = 24.0
-offset_top = 144.0
-offset_right = 318.0
-offset_bottom = 158.0
+offset_left = 74.0
+offset_top = 14.0
+offset_right = 216.0
+offset_bottom = 32.0
 mouse_filter = 2
 theme_override_styles/background = SubResource("SB_bar_bg")
 theme_override_styles/fill = SubResource("SB_hp_fill")
@@ -475,171 +85,318 @@ max_value = 100.0
 value = 100.0
 show_percentage = false
 
-[node name="CoinsLabel" type="Label" parent="Root"]
+[node name="FuelTag" type="Label" parent="Root/TopLeftCard"]
 layout_mode = 1
 anchors_preset = 0
-offset_left = 48.0
-offset_top = 216.0
-offset_right = 360.0
-offset_bottom = 260.0
+offset_left = 14.0
+offset_top = 46.0
+offset_right = 72.0
+offset_bottom = 68.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.98, 0.78, 0.34, 0.95)
+theme_override_font_sizes/font_size = 15
+text = "FUEL"
+
+[node name="FuelBar" type="ProgressBar" parent="Root/TopLeftCard"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 74.0
+offset_top = 48.0
+offset_right = 216.0
+offset_bottom = 66.0
+mouse_filter = 2
+theme_override_styles/background = SubResource("SB_bar_bg")
+theme_override_styles/fill = SubResource("SB_fuel_fill")
+max_value = 100.0
+value = 100.0
+show_percentage = false
+
+[node name="CoinsLabel" type="Label" parent="Root/TopLeftCard"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 14.0
+offset_top = 84.0
+offset_right = 216.0
+offset_bottom = 122.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(1, 0.86, 0.24, 1)
-theme_override_colors/font_outline_color = Color(0.08, 0.04, 0, 0.9)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 30
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 26
 text = "COINS: 0"
+horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="DriftCluster" type="Control" parent="Root"]
+[node name="ZoneLabel" type="Label" parent="Root/TopLeftCard"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 10.0
+offset_top = 130.0
+offset_right = 220.0
+offset_bottom = 186.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.94, 0.96, 1, 0.92)
+theme_override_font_sizes/font_size = 16
+text = "DESERT EXPANSE"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="Minimap" type="Control" parent="Root/TopLeftCard"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 228.0
+offset_top = 10.0
+offset_right = 434.0
+offset_bottom = 188.0
+mouse_filter = 2
+script = ExtResource("2_map")
+
+[node name="LeftButtons" type="Control" parent="Root"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 24.0
+offset_top = 232.0
+offset_right = 102.0
+offset_bottom = 532.0
+mouse_filter = 2
+
+[node name="TopBarButtons" type="Control" parent="Root"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -360.0
+offset_top = 18.0
+offset_right = 360.0
+offset_bottom = 96.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="TelemetryStrip" type="Control" parent="Root"]
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -280.0
-offset_top = 24.0
+offset_top = 100.0
 offset_right = 280.0
-offset_bottom = 248.0
+offset_bottom = 226.0
 grow_horizontal = 2
 mouse_filter = 2
 
-[node name="TotalScoreLabel" type="Label" parent="Root/DriftCluster"]
+[node name="TotalScoreLabel" type="Label" parent="Root/TelemetryStrip"]
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 42.0
+offset_bottom = 34.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 1, 1, 0.94)
-theme_override_colors/font_outline_color = Color(0.02, 0.04, 0.08, 0.88)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 30
-text = "DRIFT SCORE: 0"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="ZoneBadge" type="Label" parent="Root/DriftCluster"]
-layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_top = 36.0
-offset_bottom = 66.0
-grow_horizontal = 2
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.86, 0.44, 1)
-theme_override_colors/font_outline_color = Color(0.08, 0.04, 0, 0.9)
+theme_override_colors/font_color = Color(1, 1, 1, 0.92)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.88)
 theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 24
-text = "DESERT EXPANSE"
+text = "DRIFT SCORE: 0"
 horizontal_alignment = 1
 
-[node name="StormBadge" type="Label" parent="Root/DriftCluster"]
+[node name="StormBadge" type="Label" parent="Root/TelemetryStrip"]
+visible = false
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 34.0
+offset_bottom = 60.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.52, 0.22, 1)
+theme_override_colors/font_outline_color = Color(0.12, 0.03, 0, 0.95)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 20
+text = "SANDSTORM WARNING"
+horizontal_alignment = 1
+
+[node name="ActiveDriftLabel" type="Label" parent="Root/TelemetryStrip"]
 visible = false
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
 offset_top = 62.0
-offset_bottom = 86.0
+offset_bottom = 96.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.48, 0.22, 1)
-theme_override_colors/font_outline_color = Color(0.12, 0.03, 0, 0.95)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 20
-text = "SANDSTORM ACTIVE"
+theme_override_colors/font_color = Color(1, 0.88, 0.28, 1)
+theme_override_colors/font_outline_color = Color(0.06, 0.03, 0, 0.92)
+theme_override_constants/outline_size = 7
+theme_override_font_sizes/font_size = 30
+text = "+0 (x1)"
 horizontal_alignment = 1
 
-[node name="ActiveDriftBox" type="Panel" parent="Root/DriftCluster"]
-layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -165.0
-offset_top = 92.0
-offset_right = 165.0
-offset_bottom = 180.0
-grow_horizontal = 2
-mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_cluster")
-
-[node name="PointsLabel" type="Label" parent="Root/DriftCluster/ActiveDriftBox"]
-layout_mode = 1
-anchors_preset = 0
-offset_left = 18.0
-offset_top = 6.0
-offset_right = 212.0
-offset_bottom = 66.0
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.98, 0.92, 1)
-theme_override_colors/font_outline_color = Color(0.04, 0.04, 0.08, 0.88)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 44
-text = "+0"
-horizontal_alignment = 2
-vertical_alignment = 1
-
-[node name="ComboLabel" type="Label" parent="Root/DriftCluster/ActiveDriftBox"]
-layout_mode = 1
-anchors_preset = 0
-offset_left = 224.0
-offset_top = 6.0
-offset_right = 312.0
-offset_bottom = 66.0
-pivot_offset = Vector2(44, 30)
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.84, 0.24, 1)
-theme_override_colors/font_outline_color = Color(0.08, 0.03, 0, 0.9)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 42
-text = "x1"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="GraceBar" type="ProgressBar" parent="Root/DriftCluster/ActiveDriftBox"]
-layout_mode = 1
-anchors_preset = 0
-offset_left = 18.0
-offset_top = 68.0
-offset_right = 312.0
-offset_bottom = 78.0
-mouse_filter = 2
-theme_override_styles/background = SubResource("SB_bar_bg")
-theme_override_styles/fill = SubResource("SB_grace_fill")
-max_value = 100.0
-value = 100.0
-show_percentage = false
-
-[node name="PopupLabel" type="Label" parent="Root/DriftCluster"]
+[node name="PopupLabel" type="Label" parent="Root/TelemetryStrip"]
+visible = false
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 186.0
-offset_bottom = 234.0
+offset_top = 96.0
+offset_bottom = 128.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.65, 1, 0.72, 1)
-theme_override_colors/font_outline_color = Color(0.02, 0.04, 0.08, 0.9)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 32
-text = "+0 (x1)"
+theme_override_colors/font_color = Color(0.62, 1, 0.72, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.92)
+theme_override_constants/outline_size = 7
+theme_override_font_sizes/font_size = 26
+text = "+0"
+horizontal_alignment = 1
+
+[node name="SpeedoAnchor" type="Control" parent="Root"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -256.0
+offset_top = 18.0
+offset_right = -20.0
+offset_bottom = 254.0
+grow_horizontal = 0
+mouse_filter = 2
+
+[node name="RightQuickAnchor" type="Control" parent="Root"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -220.0
+offset_top = 260.0
+offset_right = -22.0
+offset_bottom = 336.0
+grow_horizontal = 0
+mouse_filter = 2
+
+[node name="GearSelectorPanel" type="Panel" parent="Root"]
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -114.0
+offset_top = -175.0
+offset_right = -22.0
+offset_bottom = 165.0
+grow_horizontal = 0
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("SB_card")
+
+[node name="GearBox" type="VBoxContainer" parent="Root/GearSelectorPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="SteerWheelAnchor" type="Control" parent="Root"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 34.0
+offset_top = -376.0
+offset_right = 374.0
+offset_bottom = -36.0
+grow_vertical = 0
+pivot_offset = Vector2(0, 340)
+mouse_filter = 2
+
+[node name="FallbackSteer" type="Control" parent="Root"]
+visible = false
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 36.0
+offset_top = -240.0
+offset_right = 440.0
+offset_bottom = -40.0
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="LeftBtn" type="Panel" parent="Root/FallbackSteer"]
+layout_mode = 1
+anchors_preset = 0
+offset_right = 188.0
+offset_bottom = 188.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("SB_card")
+
+[node name="Label" type="Label" parent="Root/FallbackSteer/LeftBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 42
+text = "<"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="HintLabel" type="Label" parent="Root"]
+[node name="RightBtn" type="Panel" parent="Root/FallbackSteer"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 208.0
+offset_right = 396.0
+offset_bottom = 188.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("SB_card")
+
+[node name="Label" type="Label" parent="Root/FallbackSteer/RightBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 42
+text = ">"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PedalsAnchor" type="Control" parent="Root"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -450.0
+offset_top = -356.0
+offset_right = -24.0
+offset_bottom = -28.0
+grow_horizontal = 0
+grow_vertical = 0
+pivot_offset = Vector2(426, 328)
+mouse_filter = 2
+
+[node name="BottomCenterButtons" type="Control" parent="Root"]
 layout_mode = 1
 anchors_preset = 7
 anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -460.0
-offset_top = -46.0
-offset_right = 460.0
-offset_bottom = -12.0
+offset_left = -210.0
+offset_top = -94.0
+offset_right = 210.0
+offset_bottom = -18.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 1, 1, 0.78)
-theme_override_colors/font_outline_color = Color(0.02, 0.04, 0.08, 0.85)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 22
-text = "WASD: drive  -  SPACE+GAS: drift  -  C: cam  -  R: repair  -  ESC: pause"
-horizontal_alignment = 1

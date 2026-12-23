@@ -1,15 +1,18 @@
 extends VehicleBody3D
 class_name SimCar
-## Full driving core (Stages 1–6) + Extreme Desert Off-Road Terrain Physics.
+## Full driving core (Stages 1–6) + Extreme Desert Off-Road Physics + GTA Vehicle Systems.
 ## Powered by the Audi R8 3D model (r8.fbx).
 
 signal respawned
 signal drift_banked(points: int, combo: int, is_new_best: bool)
 signal jump_landed(distance_m: float, is_new_best: bool)
 signal damage_changed(health: float)
+signal fuel_changed(fuel_pct: float)
 
 const DAMAGE_SHADER := preload("res://shaders/car_damage.gdshader")
 const GEAR_THRESHOLDS := [0.0, 0.16, 0.30, 0.46, 0.63, 0.82, 1.05]
+const MANUAL_SPEED_CAPS := [0.22, 0.36, 0.52, 0.70, 0.86, 1.00]
+const MANUAL_TORQUE_MULTS := [1.55, 1.32, 1.15, 1.00, 0.88, 0.78]
 const R8_TARGET_LENGTH_M := 4.424
 
 @export_group("Engine and brakes")
@@ -23,9 +26,9 @@ const R8_TARGET_LENGTH_M := 4.424
 @export_group("Steering")
 @export var low_speed_steer_deg := 34.0
 @export var high_speed_steer_deg := 9.0
-@export var steer_speed_deg := 120.0
-@export var high_speed_steer_factor := 0.58
-@export var steer_return_factor := 1.35
+@export var steer_speed_deg := 135.0
+@export var high_speed_steer_factor := 0.62
+@export var steer_return_factor := 1.45
 
 @export_group("Drift")
 @export var drift_rear_friction := 1.15
@@ -61,6 +64,7 @@ const R8_TARGET_LENGTH_M := 4.424
 @onready var headlight_spot_l: SpotLight3D = get_node_or_null("HeadlightSpotL")
 @onready var headlight_spot_r: SpotLight3D = get_node_or_null("HeadlightSpotR")
 
+# --- Live input written by main.gd ------------------------------------------
 var touch_steer := 0.0
 var touch_throttle := 0.0
 var touch_brake := 0.0
@@ -68,6 +72,20 @@ var touch_handbrake := false
 var showcase_mode := false
 var desert_world: DesertWorld = null
 
+# --- GTA Vehicle Function States --------------------------------------------
+var engine_running := true
+var awd_enabled := true          # 4WD ON by default for extreme desert off-roading
+var diff_lock := false
+var drift_assist := false
+var gear_mode := "D"             # "P", "R", "N", "D", "M"
+var manual_gear := 1             # 1..6 when gear_mode == "M"
+var headlight_mode := 0          # 0=OFF, 1=LOW, 2=HIGH
+var indicator_mode := 0          # 0=OFF, -1=LEFT, 1=RIGHT, 2=HAZARD
+var indicator_blink_on := false
+var horn_active := false
+var fuel := 100.0
+
+# --- Public telemetry / state -----------------------------------------------
 var is_drifting := false
 var drift_angle_deg := 0.0
 var current_drift_points := 0.0
@@ -100,6 +118,10 @@ var _air_time := 0.0
 var _takeoff_pos := Vector3.ZERO
 var _best_jump_m := 0.0
 
+var _blink_timer := 0.0
+var _blinker_lights_l: Array[OmniLight3D] = []
+var _blinker_lights_r: Array[OmniLight3D] = []
+
 var _paint_shader_mat: ShaderMaterial
 var _rim_mat: StandardMaterial3D
 var _headlight_mat: StandardMaterial3D
@@ -112,14 +134,7 @@ var _is_night := false
 func _ready() -> void:
 	_spawn_transform = global_transform
 
-	wheel_fl.use_as_steering = true
-	wheel_fl.use_as_traction = false
-	wheel_fr.use_as_steering = true
-	wheel_fr.use_as_traction = false
-	wheel_rl.use_as_steering = false
-	wheel_rl.use_as_traction = true
-	wheel_rr.use_as_steering = false
-	wheel_rr.use_as_traction = true
+	_apply_drivetrain()
 
 	_paint_shader_mat = ShaderMaterial.new()
 	_paint_shader_mat.shader = DAMAGE_SHADER
@@ -127,6 +142,7 @@ func _ready() -> void:
 
 	_setup_r8_model()
 	_init_dust_material()
+	_init_blinker_lights()
 
 	if crash_system != null:
 		crash_system.set_body_material(_paint_shader_mat)
@@ -144,7 +160,34 @@ func _ready() -> void:
 	_rear_friction = _base_rear_friction
 	_set_smoke_emitting(smoke_rl, false)
 	_set_smoke_emitting(smoke_rr, false)
-	set_night_lights(false)
+	_update_lights()
+
+
+func _apply_drivetrain() -> void:
+	wheel_fl.use_as_steering = true
+	wheel_fr.use_as_steering = true
+	wheel_rl.use_as_steering = false
+	wheel_rr.use_as_steering = false
+	wheel_fl.use_as_traction = awd_enabled
+	wheel_fr.use_as_traction = awd_enabled
+	wheel_rl.use_as_traction = true
+	wheel_rr.use_as_traction = true
+
+
+func _init_blinker_lights() -> void:
+	for side_x: float in [0.85, -0.85]:
+		for end_z: float in [2.05, -2.05]:
+			var ol := OmniLight3D.new()
+			ol.position = Vector3(side_x, 0.72, end_z)
+			ol.light_color = Color(1.0, 0.62, 0.08)
+			ol.light_energy = 1.8
+			ol.omni_range = 3.2
+			ol.visible = false
+			add_child(ol)
+			if side_x > 0.0:
+				_blinker_lights_l.append(ol)
+			else:
+				_blinker_lights_r.append(ol)
 
 
 func _init_dust_material() -> void:
@@ -195,7 +238,6 @@ func _setup_r8_model() -> void:
 		var wheel_radius_m := clampf(tyre_aabb.size.y * 0.5 * s, 0.25, 0.45)
 		var mount_m := (wheel_center_raw - center_offset) * s
 
-		# Off-road desert clearance: slightly more suspension travel
 		phys_wheel.wheel_radius = wheel_radius_m
 		phys_wheel.wheel_rest_length = 0.26
 		phys_wheel.suspension_travel = 0.22
@@ -381,7 +423,7 @@ func _make_wheel_entry(wheel: VehicleWheel3D, visual_name: String, steers: bool)
 
 
 # ----------------------------------------------------------------------------
-# Stage 5: VehicleData + customization + upgrades
+# Vehicle Config & GTA Controls API
 # ----------------------------------------------------------------------------
 
 func apply_vehicle_config(cfg: Dictionary) -> void:
@@ -455,19 +497,107 @@ func set_showcase_mode(enabled: bool) -> void:
 		smoke_rr.emitting = false
 
 
+func set_awd(enabled: bool) -> void:
+	awd_enabled = enabled
+	_apply_drivetrain()
+
+
+func set_diff_lock(enabled: bool) -> void:
+	diff_lock = enabled
+
+
+func set_drift_assist(enabled: bool) -> void:
+	drift_assist = enabled
+
+
+func set_engine_running(running: bool) -> void:
+	if fuel <= 0.1:
+		engine_running = false
+	else:
+		engine_running = running
+
+
+func set_gear_mode(mode: String) -> void:
+	gear_mode = mode
+
+
+func shift_manual(delta_gear: int) -> void:
+	gear_mode = "M"
+	manual_gear = clampi(manual_gear + delta_gear, 1, 6)
+
+
+func toggle_headlights() -> void:
+	headlight_mode = 1 if headlight_mode == 0 else 0
+	_update_lights()
+
+
+func toggle_high_beam() -> void:
+	headlight_mode = 0 if headlight_mode == 2 else 2
+	_update_lights()
+
+
+func set_indicator_mode(mode: int) -> void:
+	indicator_mode = 0 if indicator_mode == mode else mode
+	_blink_timer = 0.0
+	indicator_blink_on = indicator_mode != 0
+	_sync_blinker_lights()
+	if indicator_mode != 0 and car_audio != null:
+		car_audio.play_blinker_click()
+
+
+func set_horn(active: bool) -> void:
+	horn_active = active
+	if car_audio != null:
+		car_audio.set_horn_active(active)
+
+
 func set_night_lights(is_night: bool) -> void:
 	_is_night = is_night
-	var force_on := is_night or current_surface == "cave"
-	if headlight_spot_l != null:
-		headlight_spot_l.visible = force_on
-	if headlight_spot_r != null:
-		headlight_spot_r.visible = force_on
+	_update_lights()
+
+
+func _update_lights() -> void:
+	var mode := headlight_mode
+	if mode == 0 and (_is_night or current_surface == "cave"):
+		mode = 1
+	var on := mode > 0
+	var high := mode == 2
+	for spot: SpotLight3D in [headlight_spot_l, headlight_spot_r]:
+		if spot != null:
+			spot.visible = on
+			spot.light_energy = 5.2 if high else 2.8
+			spot.spot_range = 78.0 if high else 40.0
+			spot.spot_angle = 40.0 if high else 33.0
 	if _headlight_mat != null:
-		_headlight_mat.emission_energy_multiplier = 3.6 if force_on else 1.4
+		_headlight_mat.emission_energy_multiplier = 4.5 if high else (2.8 if on else 0.9)
+
+
+func _sync_blinker_lights() -> void:
+	var show_l := indicator_blink_on and (indicator_mode == -1 or indicator_mode == 2)
+	var show_r := indicator_blink_on and (indicator_mode == 1 or indicator_mode == 2)
+	for l in _blinker_lights_l:
+		l.visible = show_l
+	for r in _blinker_lights_r:
+		r.visible = show_r
+
+
+func repair_only() -> void:
+	fuel = 100.0
+	fuel_changed.emit(fuel)
+	if crash_system != null:
+		crash_system.repair()
+
+
+func recover_nearest_road() -> void:
+	var target_pos := global_position
+	if desert_world != null:
+		target_pos.y = maxf(target_pos.y, desert_world.get_terrain_height(target_pos.x, target_pos.z))
+	reset_to(Transform3D(global_transform.basis, target_pos))
+	respawned.emit()
 
 
 # ----------------------------------------------------------------------------
-# Public API
+# Public Telemetry & Reset
 # ----------------------------------------------------------------------------
 
 func set_touch_input(steer: float, throttle: float, brake: float, handbrake: bool) -> void:
@@ -517,8 +647,7 @@ func reset_to(xform: Transform3D) -> void:
 	_clear_active_drift()
 	_set_smoke_emitting(smoke_rl, false)
 	_set_smoke_emitting(smoke_rr, false)
-	if crash_system != null:
-		crash_system.repair()
+	repair_only()
 
 
 func respawn() -> void:
@@ -539,12 +668,22 @@ func _physics_process(delta: float) -> void:
 	if showcase_mode:
 		return
 
+	# Indicator blinking timer
+	if indicator_mode != 0:
+		_blink_timer += delta
+		if _blink_timer >= 0.42:
+			_blink_timer = 0.0
+			indicator_blink_on = not indicator_blink_on
+			_sync_blinker_lights()
+			if indicator_blink_on and car_audio != null:
+				car_audio.play_blinker_click()
+
 	var kb_steer := Input.get_axis("steer_right", "steer_left")
 	var tilt_steer := 0.0
-	if SaveManager.control_mode == 1:
+	if SaveManager.control_mode == 2:
 		var accel := Input.get_accelerometer()
-		tilt_steer = clampf(-accel.y / 4.2, -1.0, 1.0)
-		if absf(tilt_steer) < 0.08:
+		tilt_steer = clampf(-accel.y / 4.2 * SaveManager.steer_sensitivity, -1.0, 1.0)
+		if absf(tilt_steer) < 0.07:
 			tilt_steer = 0.0
 	var steer_in := clampf(kb_steer + touch_steer + tilt_steer, -1.0, 1.0)
 	var throttle := clampf(Input.get_action_strength("accelerate") + touch_throttle, 0.0, 1.0)
@@ -556,7 +695,7 @@ func _physics_process(delta: float) -> void:
 	var speed := linear_velocity.length()
 	var speed_kmh := speed * 3.6
 
-	# Query terrain surface physics from DesertWorld
+	# Terrain physics query
 	var grip_mult := 1.0
 	var surface_drag := 0.0
 	var low_grav := false
@@ -568,10 +707,16 @@ func _physics_process(delta: float) -> void:
 		surface_drag = float(sinfo["drag"])
 		low_grav = bool(sinfo["low_grav"])
 		if (prev_surf == "cave") != (current_surface == "cave"):
-			set_night_lights(_is_night)
+			_update_lights()
 
+	if diff_lock:
+		grip_mult *= 1.18
+
+	# Steering (slightly wider lock under diff lock)
 	var speed_t := clampf(speed / top_mps, 0.0, 1.0)
 	var max_steer := deg_to_rad(lerpf(low_speed_steer_deg, high_speed_steer_deg, sqrt(speed_t)))
+	if diff_lock:
+		max_steer *= 0.85
 	var target_angle := steer_in * max_steer
 	var steer_rate := deg_to_rad(steer_speed_deg) * lerpf(1.0, high_speed_steer_factor, speed_t)
 	if absf(steer_in) < 0.01:
@@ -579,35 +724,65 @@ func _physics_process(delta: float) -> void:
 	_steer_angle = move_toward(_steer_angle, target_angle, steer_rate * delta)
 	steering = _steer_angle
 
-	# Terrain-adapted front & rear grip + drift mode
+	# Grip + drift mode
 	wheel_fl.wheel_friction_slip = _base_front_friction * grip_mult
 	wheel_fr.wheel_friction_slip = _base_front_friction * grip_mult
-	var target_rear_friction := (drift_rear_friction if handbrake else _base_rear_friction) * grip_mult
-	var friction_rate := drift_friction_drop_rate if handbrake else drift_friction_recover_rate
+	var drift_grip := drift_rear_friction if (handbrake or drift_assist) else _base_rear_friction
+	var target_rear_friction := drift_grip * grip_mult
+	var friction_rate := drift_friction_drop_rate if (handbrake or drift_assist) else drift_friction_recover_rate
 	_rear_friction = lerpf(_rear_friction, target_rear_friction, 1.0 - exp(-friction_rate * delta))
 	wheel_rl.wheel_friction_slip = _rear_friction
 	wheel_rr.wheel_friction_slip = _rear_friction
 
+	# Fuel consumption
+	if engine_running and fuel > 0.0:
+		var burn := (0.012 + 0.14 * throttle) * delta
+		fuel = maxf(0.0, fuel - burn)
+		fuel_changed.emit(fuel)
+		if fuel <= 0.01:
+			engine_running = false
+
+	# Engine, gear mode (P/R/N/D/M), brake, handbrake
 	var drive := 0.0
-	var foot_brake := 0.0
+	var foot_brake := brake_force * brake_in
+	var active_power := max_engine_force * (1.24 if diff_lock else 1.0)
+	if awd_enabled:
+		# Split force slightly across 4 driven wheels so total acceleration stays balanced
+		active_power *= 0.62
 
-	if throttle > 0.001:
-		if fwd_speed < -1.0:
-			foot_brake = maxf(foot_brake, brake_force * throttle)
-		else:
-			var ratio := clampf(fwd_speed / top_mps, 0.0, 1.0)
-			drive += max_engine_force * (1.0 - smoothstep(power_taper_start, 1.0, ratio)) * throttle
-
-	if brake_in > 0.001:
-		if fwd_speed > 1.0:
-			foot_brake = maxf(foot_brake, brake_force * brake_in)
-		else:
-			var rev_ratio := clampf(-fwd_speed / (top_mps * 0.4), 0.0, 1.0)
-			drive -= reverse_force * (1.0 - smoothstep(0.75, 1.0, rev_ratio)) * brake_in
+	if engine_running:
+		match gear_mode:
+			"P":
+				drive = 0.0
+				foot_brake = maxf(foot_brake, handbrake_force)
+			"N":
+				drive = 0.0
+			"R":
+				if throttle > 0.001:
+					var rev_ratio := clampf(-fwd_speed / (top_mps * 0.42), 0.0, 1.0)
+					drive = -reverse_force * (1.0 - smoothstep(0.75, 1.0, rev_ratio)) * throttle
+			"M":
+				if throttle > 0.001:
+					var g_idx := clampi(manual_gear - 1, 0, 5)
+					var g_cap := top_mps * MANUAL_SPEED_CAPS[g_idx]
+					var g_mult := MANUAL_TORQUE_MULTS[g_idx]
+					var ratio := clampf(fwd_speed / maxf(g_cap, 1.0), 0.0, 1.0)
+					drive = active_power * g_mult * (1.0 - smoothstep(0.72, 1.0, ratio)) * throttle
+			_: # "D" automatic
+				if throttle > 0.001:
+					if fwd_speed < -1.0:
+						foot_brake = maxf(foot_brake, brake_force * throttle)
+					else:
+						var ratio := clampf(fwd_speed / top_mps, 0.0, 1.0)
+						drive = active_power * (1.0 - smoothstep(power_taper_start, 1.0, ratio)) * throttle
+				if brake_in > 0.001 and fwd_speed <= 1.0:
+					foot_brake = 0.0
+					var rev_ratio := clampf(-fwd_speed / (top_mps * 0.4), 0.0, 1.0)
+					drive = -reverse_force * (1.0 - smoothstep(0.75, 1.0, rev_ratio)) * brake_in
 
 	var rear_brake := foot_brake
 	if handbrake:
-		if throttle > 0.1 and fwd_speed > 3.0:
+		if throttle > 0.1 and fwd_speed > 3.0 and gear_mode in ["D", "M"]:
 			drive *= drift_throttle_factor
 			rear_brake = maxf(foot_brake, handbrake_force * drift_handbrake_brake_factor)
 		else:
@@ -621,10 +796,10 @@ func _physics_process(delta: float) -> void:
 	wheel_rr.brake = rear_brake
 
 	if _taillight_mat != null:
-		var braking_now := foot_brake > 1.0 or handbrake
+		var braking_now := foot_brake > 1.0 or handbrake or gear_mode == "P"
 		_taillight_mat.emission_energy_multiplier = 3.6 if braking_now else (2.2 if _is_night else 1.2)
 
-	# Aero + sand rolling resistance + sandstorm crosswind + lunar low-grav hangtime
+	# Aero + sand rolling resistance + sandstorm wind + lunar low-grav hangtime
 	var planar := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
 	var planar_speed := planar.length()
 	if planar_speed > 0.05:
@@ -650,7 +825,7 @@ func _physics_process(delta: float) -> void:
 	_update_dust_and_tracks(handbrake, speed_kmh)
 	_update_transmission(delta, fwd_speed, speed_kmh, throttle, handbrake)
 	if car_audio != null:
-		car_audio.update_audio(delta, rpm_norm, throttle, speed_t, skid_intensity)
+		car_audio.update_audio(delta, rpm_norm, throttle, speed_t, skid_intensity, engine_running)
 
 	var up_y := global_transform.basis.y.normalized().y
 	if up_y < 0.25 and speed < 3.0:
@@ -819,15 +994,26 @@ func _update_transmission(
 	throttle: float,
 	handbrake: bool
 ) -> void:
-	var target_rpm := 0.08 * throttle
+	var target_rpm := 0.0
+	if not engine_running:
+		current_gear = gear_mode if gear_mode in ["P", "N", "R"] else "D"
+		rpm_norm = lerpf(rpm_norm, 0.0, 1.0 - exp(-6.0 * delta))
+		return
 
-	if fwd_speed < -0.8:
+	if gear_mode == "P":
+		current_gear = "P"
+		target_rpm = throttle * 0.75
+	elif gear_mode == "N":
+		current_gear = "N"
+		target_rpm = throttle * 0.85
+	elif gear_mode == "R" or fwd_speed < -0.8:
 		current_gear = "R"
 		var rev_top := top_speed_kmh * 0.4
-		target_rpm = clampf(speed_kmh / maxf(rev_top, 1.0), 0.12, 0.96)
-	elif speed_kmh < 2.0 and throttle < 0.05:
-		current_gear = "N"
-		target_rpm = 0.0
+		target_rpm = clampf(maxf(speed_kmh / maxf(rev_top, 1.0), throttle * 0.35), 0.12, 0.96)
+	elif gear_mode == "M":
+		current_gear = "M%d" % manual_gear
+		var cap := top_speed_kmh * MANUAL_SPEED_CAPS[clampi(manual_gear - 1, 0, 5)]
+		target_rpm = clampf(maxf(speed_kmh / maxf(cap, 1.0), throttle * 0.28), 0.14, 0.98)
 	else:
 		var ratio := clampf(speed_kmh / maxf(top_speed_kmh, 1.0), 0.0, 1.0)
 		var gear_idx := 1

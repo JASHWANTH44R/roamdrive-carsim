@@ -1,7 +1,8 @@
 extends Panel
 class_name SettingsPanel
 ## Reusable settings modal used from both Main Menu and Pause Menu.
-## Reads and writes directly to SaveManager (persisted to user://save.cfg).
+## Adjusts Graphics Quality, Sound, Volume, Steering Mode (Wheel/Buttons/Tilt),
+## Steering Sensitivity, and HUD Scale.
 
 signal closed
 
@@ -9,6 +10,8 @@ var _quality_btn: Button
 var _sound_btn: Button
 var _vol_slider: HSlider
 var _ctrl_btn: Button
+var _sens_slider: HSlider
+var _hud_slider: HSlider
 
 
 func _ready() -> void:
@@ -18,7 +21,7 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	custom_minimum_size = Vector2(620, 470)
+	custom_minimum_size = Vector2(680, 560)
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0.06, 0.09, 0.14, 0.96)
 	bg.border_color = Color(0.45, 0.65, 0.95, 0.7)
@@ -34,20 +37,20 @@ func _build_ui() -> void:
 
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vbox.add_theme_constant_override("separation", 20)
+	vbox.add_theme_constant_override("separation", 16)
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 36)
 	margin.add_theme_constant_override("margin_right", 36)
-	margin.add_theme_constant_override("margin_top", 28)
-	margin.add_theme_constant_override("margin_bottom", 28)
+	margin.add_theme_constant_override("margin_top", 26)
+	margin.add_theme_constant_override("margin_bottom", 26)
 	add_child(margin)
 	margin.add_child(vbox)
 
 	var title := Label.new()
 	title.text = "SETTINGS"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 38)
+	title.add_theme_font_size_override("font_size", 36)
 	vbox.add_child(title)
 
 	_quality_btn = _add_row_button(vbox, "Graphics Quality", func() -> void:
@@ -60,27 +63,21 @@ func _build_ui() -> void:
 		_refresh()
 	)
 
-	var vol_row := HBoxContainer.new()
-	vol_row.add_theme_constant_override("separation", 18)
-	var vol_lbl := Label.new()
-	vol_lbl.text = "Volume"
-	vol_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vol_lbl.add_theme_font_size_override("font_size", 26)
-	vol_row.add_child(vol_lbl)
-	_vol_slider = HSlider.new()
-	_vol_slider.min_value = 0.0
-	_vol_slider.max_value = 1.0
-	_vol_slider.step = 0.05
-	_vol_slider.custom_minimum_size = Vector2(260, 42)
-	_vol_slider.value_changed.connect(func(v: float) -> void:
+	_vol_slider = _add_row_slider(vbox, "Volume", 0.0, 1.0, 0.05, func(v: float) -> void:
 		SaveManager.set_master_volume(v)
 	)
-	vol_row.add_child(_vol_slider)
-	vbox.add_child(vol_row)
 
-	_ctrl_btn = _add_row_button(vbox, "Steering Controls", func() -> void:
-		SaveManager.set_control_mode((SaveManager.control_mode + 1) % 2)
+	_ctrl_btn = _add_row_button(vbox, "Steering Mode", func() -> void:
+		SaveManager.set_control_mode((SaveManager.control_mode + 1) % SaveManager.CONTROL_NAMES.size())
 		_refresh()
+	)
+
+	_sens_slider = _add_row_slider(vbox, "Steer Sensitivity", 0.5, 2.0, 0.1, func(v: float) -> void:
+		SaveManager.set_steer_sensitivity(v)
+	)
+
+	_hud_slider = _add_row_slider(vbox, "Controls Size", 0.8, 1.2, 0.05, func(v: float) -> void:
+		SaveManager.set_hud_scale(v)
 	)
 
 	var spacer := Control.new()
@@ -89,7 +86,7 @@ func _build_ui() -> void:
 
 	var close_btn := Button.new()
 	close_btn.text = "DONE"
-	close_btn.custom_minimum_size = Vector2(0, 62)
+	close_btn.custom_minimum_size = Vector2(0, 58)
 	close_btn.add_theme_font_size_override("font_size", 28)
 	close_btn.pressed.connect(func() -> void:
 		visible = false
@@ -104,15 +101,41 @@ func _add_row_button(parent: VBoxContainer, label_text: String, on_press: Callab
 	var lbl := Label.new()
 	lbl.text = label_text
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl.add_theme_font_size_override("font_size", 26)
+	lbl.add_theme_font_size_override("font_size", 24)
 	row.add_child(lbl)
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(240, 56)
-	btn.add_theme_font_size_override("font_size", 24)
+	btn.custom_minimum_size = Vector2(250, 52)
+	btn.add_theme_font_size_override("font_size", 22)
 	btn.pressed.connect(on_press)
 	row.add_child(btn)
 	parent.add_child(row)
 	return btn
+
+
+func _add_row_slider(
+	parent: VBoxContainer,
+	label_text: String,
+	min_v: float,
+	max_v: float,
+	step_v: float,
+	on_change: Callable
+) -> HSlider:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	var lbl := Label.new()
+	lbl.text = label_text
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.add_theme_font_size_override("font_size", 24)
+	row.add_child(lbl)
+	var sl := HSlider.new()
+	sl.min_value = min_v
+	sl.max_value = max_v
+	sl.step = step_v
+	sl.custom_minimum_size = Vector2(250, 42)
+	sl.value_changed.connect(on_change)
+	row.add_child(sl)
+	parent.add_child(row)
+	return sl
 
 
 func _refresh() -> void:
@@ -120,3 +143,5 @@ func _refresh() -> void:
 	_sound_btn.text = "ON" if SaveManager.sound_enabled else "OFF"
 	_vol_slider.set_value_no_signal(SaveManager.master_volume)
 	_ctrl_btn.text = SaveManager.CONTROL_NAMES[SaveManager.control_mode]
+	_sens_slider.set_value_no_signal(SaveManager.steer_sensitivity)
+	_hud_slider.set_value_no_signal(SaveManager.hud_scale)

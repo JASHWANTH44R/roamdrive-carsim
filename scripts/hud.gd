@@ -1,140 +1,230 @@
 extends CanvasLayer
 class_name DriveHud
-## Stages 2–5 mobile touch HUD:
-##   * Multi-touch steering/pedals/handbrake/camera/reset/pause.
-##   * Speedometer cluster: speed, gear badge, RPM bar, compact damage bar.
-##   * Drift cluster: total score, active points + combo badge + grace bar,
-##     2x Drift Zone badge, and bank/jump popup toasts.
-##   * Coins counter & pure-2D Minimap.
-##   * Pause overlay with Resume / Reset & Repair / Garage / Settings / Menu.
+## GTA-style Realistic Off-Road Vehicle HUD & Multi-Touch Controls.
+## Builds procedural SteeringWheel, AnalogSpeedometer, MetallicPedal (Gas/Brake),
+## vertical P/R/N/D/M GearSelector, and black circular automotive icon buttons.
 
 signal camera_switch_pressed
 signal reset_pressed
+signal repair_pressed
+signal awd_toggled(enabled: bool)
+signal diff_lock_toggled(enabled: bool)
+signal drift_assist_toggled(enabled: bool)
+signal headlights_pressed
+signal high_beam_pressed
+signal indicator_pressed(mode: int)
+signal engine_toggle_pressed
+signal horn_changed(active: bool)
+signal gear_mode_selected(mode: String)
+signal manual_shift_pressed(delta_gear: int)
 signal garage_requested
 signal main_menu_requested
 
-@onready var steer_left_btn: Panel = $Root/SteerLeft
-@onready var steer_right_btn: Panel = $Root/SteerRight
-@onready var brake_btn: Panel = $Root/BrakeButton
-@onready var gas_btn: Panel = $Root/GasButton
-@onready var handbrake_btn: Panel = $Root/HandbrakeButton
-@onready var camera_btn: Panel = $Root/CameraButton
-@onready var reset_btn: Panel = $Root/ResetButton
-@onready var pause_btn: Panel = $Root/PauseButton
-@onready var camera_label: Label = $Root/CameraButton/Label
-@onready var hint_label: Label = $Root/HintLabel
+const HudWidgets := preload("res://scripts/hud_widgets.gd")
 
-@onready var speed_value_label: Label = $Root/SpeedCluster/SpeedValue
-@onready var gear_label: Label = $Root/SpeedCluster/GearBadge/GearLabel
-@onready var rpm_bar: ProgressBar = $Root/SpeedCluster/RpmBar
-@onready var health_bar: ProgressBar = $Root/SpeedCluster/HealthBar
-@onready var coins_label: Label = $Root/CoinsLabel
-@onready var minimap: Minimap = $Root/Minimap
+@onready var minimap: Minimap = $Root/TopLeftCard/Minimap
+@onready var health_bar: ProgressBar = $Root/TopLeftCard/HealthBar
+@onready var fuel_bar: ProgressBar = $Root/TopLeftCard/FuelBar
+@onready var coins_label: Label = $Root/TopLeftCard/CoinsLabel
+@onready var zone_label: Label = $Root/TopLeftCard/ZoneLabel
 
-@onready var total_score_label: Label = $Root/DriftCluster/TotalScoreLabel
-@onready var zone_badge: Label = $Root/DriftCluster/ZoneBadge
-@onready var storm_badge: Label = $Root/DriftCluster/StormBadge
-@onready var active_drift_box: Control = $Root/DriftCluster/ActiveDriftBox
-@onready var active_points_label: Label = $Root/DriftCluster/ActiveDriftBox/PointsLabel
-@onready var combo_label: Label = $Root/DriftCluster/ActiveDriftBox/ComboLabel
-@onready var grace_bar: ProgressBar = $Root/DriftCluster/ActiveDriftBox/GraceBar
-@onready var popup_label: Label = $Root/DriftCluster/PopupLabel
+@onready var left_buttons: Control = $Root/LeftButtons
+@onready var top_bar_buttons: Control = $Root/TopBarButtons
+@onready var speedo_anchor: Control = $Root/SpeedoAnchor
+@onready var right_quick_anchor: Control = $Root/RightQuickAnchor
+@onready var gear_box: VBoxContainer = $Root/GearSelectorPanel/GearBox
+@onready var steer_wheel_anchor: Control = $Root/SteerWheelAnchor
+@onready var fallback_steer: Control = $Root/FallbackSteer
+@onready var fallback_left_btn: Panel = $Root/FallbackSteer/LeftBtn
+@onready var fallback_right_btn: Panel = $Root/FallbackSteer/RightBtn
+@onready var pedals_anchor: Control = $Root/PedalsAnchor
+@onready var bottom_center_buttons: Control = $Root/BottomCenterButtons
 
-# Live control state (read by main.gd).
+@onready var total_score_label: Label = $Root/TelemetryStrip/TotalScoreLabel
+@onready var storm_badge: Label = $Root/TelemetryStrip/StormBadge
+@onready var active_drift_label: Label = $Root/TelemetryStrip/ActiveDriftLabel
+@onready var popup_label: Label = $Root/TelemetryStrip/PopupLabel
+
+# Live control outputs read by main.gd
+var steer_value := 0.0
 var steer_left_down := false
 var steer_right_down := false
 var gas_down := false
 var brake_down := false
 var handbrake_down := false
+var horn_down := false
 
 const MOUSE_POINTER := 100000
 
-var _buttons: Dictionary = {}
-var _action_order: Array[String] = []
-var _normal_styles: Dictionary = {}
-var _active_styles: Dictionary = {}
-var _pointers: Dictionary = {}
-var _active: Dictionary = {}
+var _wheel_ctrl: HudWidgets.SteeringWheelControl
+var _speedo: HudWidgets.AnalogSpeedometer
+var _gas_pedal: HudWidgets.MetallicPedal
+var _brake_pedal: HudWidgets.MetallicPedal
 
-var _rpm_fill_style: StyleBoxFlat
-var _health_fill_style: StyleBoxFlat
+var _icon_buttons: Dictionary = {}     # action -> CircleIconButton
+var _touch_targets: Dictionary = {}    # action -> Control
+var _target_order: Array[String] = []
+var _pointers: Dictionary = {}         # pointer_id -> action ("__wheel__" for steering wheel)
+var _active: Dictionary = {}           # action -> bool
+var _gear_btns: Dictionary = {}        # "P","R","N","D","M" -> Panel/Button control
+var _manual_row: HBoxContainer
+var _manual_lbl: Label
+
+var _hp_fill_style: StyleBoxFlat
 var _popup_timer := 0.0
-var _last_combo := 1
 var _paused := false
-
 var _pause_overlay: Control
 var _settings_panel: SettingsPanel
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_action_order = [
-		"steer_left",
-		"steer_right",
-		"brake",
-		"gas",
-		"handbrake",
-		"camera",
-		"reset",
-		"pause",
-	]
-	_buttons = {
-		"steer_left": steer_left_btn,
-		"steer_right": steer_right_btn,
-		"brake": brake_btn,
-		"gas": gas_btn,
-		"handbrake": handbrake_btn,
-		"camera": camera_btn,
-		"reset": reset_btn,
-		"pause": pause_btn,
-	}
-
-	for action in _action_order:
-		var btn: Panel = _buttons[action]
-		_ignore_mouse_recursive(btn)
-		_active[action] = false
-		var base := btn.get_theme_stylebox("panel")
-		_normal_styles[action] = base
-		if base is StyleBoxFlat:
-			var sb := (base as StyleBoxFlat).duplicate() as StyleBoxFlat
-			sb.bg_color = sb.bg_color.lightened(0.35)
-			sb.border_color = Color(1.0, 1.0, 1.0, 0.95)
-			_active_styles[action] = sb
-		else:
-			_active_styles[action] = base
-
-	var fill_base := rpm_bar.get_theme_stylebox("fill")
-	if fill_base is StyleBoxFlat:
-		_rpm_fill_style = (fill_base as StyleBoxFlat).duplicate() as StyleBoxFlat
-		rpm_bar.add_theme_stylebox_override("fill", _rpm_fill_style)
+	_build_widgets()
+	_build_gear_selector()
+	_build_pause_menu()
 
 	var hp_base := health_bar.get_theme_stylebox("fill")
 	if hp_base is StyleBoxFlat:
-		_health_fill_style = (hp_base as StyleBoxFlat).duplicate() as StyleBoxFlat
-		health_bar.add_theme_stylebox_override("fill", _health_fill_style)
+		_hp_fill_style = (hp_base as StyleBoxFlat).duplicate() as StyleBoxFlat
+		health_bar.add_theme_stylebox_override("fill", _hp_fill_style)
 
-	active_drift_box.visible = false
-	popup_label.visible = false
-	zone_badge.visible = true
-	storm_badge.visible = false
-
-	_build_pause_menu()
-	SaveManager.settings_changed.connect(_apply_control_mode_visibility)
-	_apply_control_mode_visibility()
-
-	if DisplayServer.is_touchscreen_available():
-		hint_label.visible = false
+	SaveManager.settings_changed.connect(_apply_settings)
+	_apply_settings()
 
 
 func _exit_tree() -> void:
-	if SaveManager.settings_changed.is_connected(_apply_control_mode_visibility):
-		SaveManager.settings_changed.disconnect(_apply_control_mode_visibility)
+	if SaveManager.settings_changed.is_connected(_apply_settings):
+		SaveManager.settings_changed.disconnect(_apply_settings)
 
 
-func _apply_control_mode_visibility() -> void:
-	var show_btns := SaveManager.control_mode == 0
-	steer_left_btn.visible = show_btns
-	steer_right_btn.visible = show_btns
+func _build_widgets() -> void:
+	# 1. Bottom-left Steering Wheel
+	_wheel_ctrl = HudWidgets.SteeringWheelControl.new()
+	_wheel_ctrl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_wheel_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wheel_ctrl.steer_changed.connect(func(v: float) -> void: steer_value = v)
+	steer_wheel_anchor.add_child(_wheel_ctrl)
+
+	# 2. Top-right Analog + Digital Speedometer
+	_speedo = HudWidgets.AnalogSpeedometer.new()
+	_speedo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_speedo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speedo_anchor.add_child(_speedo)
+
+	# 3. Bottom-right Realistic Metallic Pedals
+	_brake_pedal = HudWidgets.MetallicPedal.new()
+	_brake_pedal.pedal_kind = "brake"
+	_brake_pedal.position = Vector2(20, 74)
+	_brake_pedal.size = Vector2(168, 250)
+	_brake_pedal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pedals_anchor.add_child(_brake_pedal)
+
+	_gas_pedal = HudWidgets.MetallicPedal.new()
+	_gas_pedal.pedal_kind = "gas"
+	_gas_pedal.position = Vector2(216, 4)
+	_gas_pedal.size = Vector2(198, 320)
+	_gas_pedal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pedals_anchor.add_child(_gas_pedal)
+
+	# 4. Left-edge vertical 4 buttons
+	var left_specs := [
+		["drift", "drift", 0],
+		["awd", "awd", 72],
+		["headlight", "headlight", 144],
+		["horn", "horn", 216],
+	]
+	for sp in left_specs:
+		var btn := _make_icon_btn(sp[0], sp[1], Vector2(4, sp[2]), 66.0, left_buttons)
+		_register_target(sp[0], btn)
+
+	# 5. Top-center horizontal function bar (8 circular buttons)
+	var top_specs := [
+		["settings", "settings"],
+		["camera", "camera"],
+		["difflock", "difflock"],
+		["highbeam", "highbeam"],
+		["repair", "repair"],
+		["recover", "recover"],
+	]
+	var total_w := top_specs.size() * 72 - 8
+	var start_x := (720.0 - total_w) * 0.5
+	for i in range(top_specs.size()):
+		var sp: Array = top_specs[i]
+		var btn := _make_icon_btn(sp[0], sp[1], Vector2(start_x + i * 72.0, 6.0), 64.0, top_bar_buttons)
+		_register_target(sp[0], btn)
+
+	# 6. Right quick buttons below speedometer (Handbrake + Pause)
+	var hb := _make_icon_btn("handbrake", "handbrake", Vector2(28, 4), 68.0, right_quick_anchor)
+	_register_target("handbrake", hb)
+	var rst := _make_icon_btn("pause", "settings", Vector2(114, 4), 68.0, right_quick_anchor)
+	_register_target("pause", rst)
+
+	# 7. Bottom-center Indicators, Hazard & Engine Start/Stop
+	var btm_specs := [
+		["ind_left", "left"],
+		["hazard", "hazard"],
+		["ind_right", "right"],
+		["engine", "engine"],
+	]
+	var b_start := (420.0 - (btm_specs.size() * 76 - 10)) * 0.5
+	for i in range(btm_specs.size()):
+		var sp: Array = btm_specs[i]
+		var btn := _make_icon_btn(sp[0], sp[1], Vector2(b_start + i * 76.0, 6.0), 66.0, bottom_center_buttons)
+		_register_target(sp[0], btn)
+
+	# 8. Register hold targets for pedals & fallback steer buttons
+	_register_target("brake", _brake_pedal)
+	_register_target("gas", _gas_pedal)
+	_register_target("steer_left", fallback_left_btn)
+	_register_target("steer_right", fallback_right_btn)
+
+
+func _make_icon_btn(action: String, icon_name: String, pos: Vector2, sz: float, parent: Control) -> HudWidgets.CircleIconButton:
+	var btn := HudWidgets.CircleIconButton.new()
+	btn.icon_name = icon_name
+	btn.position = pos
+	btn.size = Vector2(sz, sz)
+	btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(btn)
+	_icon_buttons[action] = btn
+	return btn
+
+
+func _register_target(action: String, ctrl: Control) -> void:
+	_touch_targets[action] = ctrl
+	_target_order.append(action)
+	_active[action] = false
+
+
+func _build_gear_selector() -> void:
+	for mode: String in ["P", "R", "N", "D", "M"]:
+		var btn := Button.new()
+		btn.text = mode
+		btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		btn.add_theme_font_size_override("font_size", 22)
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.pressed.connect(func() -> void:
+			gear_mode_selected.emit(mode)
+		)
+		gear_box.add_child(btn)
+		_gear_btns[mode] = btn
+
+	_manual_row = HBoxContainer.new()
+	_manual_row.visible = false
+	_manual_row.add_theme_constant_override("separation", 4)
+	var minus_btn := Button.new()
+	minus_btn.text = "-"
+	minus_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	minus_btn.focus_mode = Control.FOCUS_NONE
+	minus_btn.pressed.connect(func() -> void: manual_shift_pressed.emit(-1))
+	var plus_btn := Button.new()
+	plus_btn.text = "+"
+	plus_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	plus_btn.focus_mode = Control.FOCUS_NONE
+	plus_btn.pressed.connect(func() -> void: manual_shift_pressed.emit(1))
+	_manual_row.add_child(minus_btn)
+	_manual_row.add_child(plus_btn)
+	gear_box.add_child(_manual_row)
 
 
 func _build_pause_menu() -> void:
@@ -184,9 +274,9 @@ func _build_pause_menu() -> void:
 	vbox.add_child(title)
 
 	_add_menu_btn(vbox, "RESUME", func() -> void: set_paused(false))
-	_add_menu_btn(vbox, "RESET / REPAIR", func() -> void:
+	_add_menu_btn(vbox, "REPAIR & REFUEL", func() -> void:
 		set_paused(false)
-		reset_pressed.emit()
+		repair_pressed.emit()
 	)
 	_add_menu_btn(vbox, "GARAGE", func() -> void:
 		set_paused(false)
@@ -216,6 +306,20 @@ func _add_menu_btn(parent: VBoxContainer, text: String, cb: Callable) -> void:
 	parent.add_child(btn)
 
 
+func _apply_settings() -> void:
+	var mode := SaveManager.control_mode
+	steer_wheel_anchor.visible = (mode == 0)
+	fallback_steer.visible = (mode == 1)
+	if _wheel_ctrl != null:
+		_wheel_ctrl.sensitivity = SaveManager.steer_sensitivity
+		if mode != 0:
+			_wheel_ctrl.reset_wheel()
+			steer_value = 0.0
+	var sc := SaveManager.hud_scale
+	steer_wheel_anchor.scale = Vector2(sc, sc)
+	pedals_anchor.scale = Vector2(sc, sc)
+
+
 func set_paused(value: bool) -> void:
 	_paused = value
 	get_tree().paused = _paused
@@ -237,106 +341,85 @@ func _process(delta: float) -> void:
 			popup_label.visible = false
 
 
-func _ignore_mouse_recursive(node: Node) -> void:
-	if node is Control:
-		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for child in node.get_children():
-		_ignore_mouse_recursive(child)
-
-
 # ----------------------------------------------------------------------------
-# Public API
+# Public Telemetry & State Sync API
 # ----------------------------------------------------------------------------
 
-func set_camera_mode(mode_name: String) -> void:
-	camera_label.text = "CAM: %s" % mode_name
-
-
-func set_speed(kmh: float) -> void:
-	speed_value_label.text = "%d" % int(round(absf(kmh)))
+func set_camera_mode(_mode_name: String) -> void:
+	pass
 
 
 func set_coins(amount: int) -> void:
 	coins_label.text = "COINS: %d" % amount
 
 
-func set_health(hp: float) -> void:
-	health_bar.value = clampf(hp, 0.0, 100.0)
-	if _health_fill_style != null:
-		if hp > 60.0:
-			_health_fill_style.bg_color = Color(0.24, 0.86, 0.48, 0.95)
-		elif hp > 30.0:
-			_health_fill_style.bg_color = Color(0.98, 0.72, 0.16, 0.95)
-		else:
-			_health_fill_style.bg_color = Color(0.96, 0.22, 0.18, 0.95)
-
-
-func set_telemetry(kmh: float, gear: String, rpm_norm: float) -> void:
-	set_speed(kmh)
-	gear_label.text = gear
-	var rpm_clamped := clampf(rpm_norm, 0.0, 1.0)
-	rpm_bar.value = rpm_clamped * 100.0
-
-	if _rpm_fill_style != null:
-		if rpm_clamped > 0.84:
-			_rpm_fill_style.bg_color = Color(0.96, 0.22, 0.18, 0.95)
-		elif rpm_clamped > 0.62:
-			_rpm_fill_style.bg_color = Color(0.98, 0.72, 0.16, 0.95)
-		else:
-			_rpm_fill_style.bg_color = Color(0.24, 0.86, 0.48, 0.95)
-
-	if gear == "R":
-		gear_label.add_theme_color_override("font_color", Color(1.0, 0.52, 0.46, 1.0))
-	elif rpm_clamped > 0.86 and gear != "N":
-		gear_label.add_theme_color_override("font_color", Color(1.0, 0.35, 0.28, 1.0))
-	else:
-		gear_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.82, 1.0))
-
-
-func set_drift_status(
-	total_score: int,
-	active_points: float,
-	combo: int,
-	grace_ratio: float,
-	is_active: bool,
-	_in_zone: bool = false
-) -> void:
-	total_score_label.text = "DRIFT SCORE: %d" % total_score
-	var show_active := is_active or active_points >= 5.0
-	active_drift_box.visible = show_active
-	if show_active:
-		active_points_label.text = "+%d" % int(round(active_points))
-		combo_label.text = "x%d" % combo
-		grace_bar.value = clampf(grace_ratio, 0.0, 1.0) * 100.0
-		if combo != _last_combo:
-			_last_combo = combo
-			combo_label.scale = Vector2(1.28, 1.28)
-			var tw := create_tween()
-			tw.tween_property(combo_label, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK)
-		if combo >= 4:
-			combo_label.add_theme_color_override("font_color", Color(1.0, 0.38, 0.22, 1.0))
-		elif combo >= 2:
-			combo_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.24, 1.0))
-		else:
-			combo_label.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0, 1.0))
-	else:
-		_last_combo = 1
-
-
 func set_zone_name(zone_name: String) -> void:
-	zone_badge.text = zone_name
+	zone_label.text = zone_name
 
 
 func set_storm_active(active: bool) -> void:
 	storm_badge.visible = active
 
 
-func show_race_toast(msg: String, col: Color = Color(0.32, 0.96, 0.58, 1.0)) -> void:
-	popup_label.visible = true
-	popup_label.modulate.a = 1.0
-	_popup_timer = 2.2
-	popup_label.text = msg
-	popup_label.add_theme_color_override("font_color", col)
+func set_health(hp: float) -> void:
+	health_bar.value = clampf(hp, 0.0, 100.0)
+	if _hp_fill_style != null:
+		if hp > 60.0:
+			_hp_fill_style.bg_color = Color(0.24, 0.86, 0.44, 0.95)
+		elif hp > 30.0:
+			_hp_fill_style.bg_color = Color(0.98, 0.72, 0.16, 0.95)
+		else:
+			_hp_fill_style.bg_color = Color(0.96, 0.22, 0.18, 0.95)
+
+
+func set_fuel(fuel_pct: float) -> void:
+	fuel_bar.value = clampf(fuel_pct, 0.0, 100.0)
+
+
+func set_telemetry(kmh: float, gear: String, rpm_norm: float) -> void:
+	if _speedo != null:
+		_speedo.set_values(kmh, gear, rpm_norm)
+
+
+func sync_vehicle_states(car: SimCar) -> void:
+	_set_icon_active("awd", car.awd_enabled, "4WD" if car.awd_enabled else "2WD")
+	_set_icon_active("difflock", car.diff_lock, "LOCK" if car.diff_lock else "")
+	_set_icon_active("drift", car.drift_assist)
+	_set_icon_active("headlight", car.headlight_mode == 1)
+	_set_icon_active("highbeam", car.headlight_mode == 2)
+	_set_icon_active("engine", car.engine_running)
+	_set_icon_active("handbrake", handbrake_down or car.gear_mode == "P")
+	_set_icon_active("ind_left", car.indicator_blink_on and car.indicator_mode == -1)
+	_set_icon_active("ind_right", car.indicator_blink_on and car.indicator_mode == 1)
+	_set_icon_active("hazard", car.indicator_blink_on and car.indicator_mode == 2)
+
+	_manual_row.visible = (car.gear_mode == "M")
+	for m: String in _gear_btns.keys():
+		var b: Button = _gear_btns[m]
+		var is_sel := (car.gear_mode == m)
+		b.text = ("M%d" % car.manual_gear) if (m == "M" and is_sel) else m
+		b.modulate = Color(1.0, 0.86, 0.26, 1.0) if is_sel else Color(0.85, 0.88, 0.94, 0.85)
+
+
+func _set_icon_active(action: String, is_active: bool, badge: String = "") -> void:
+	if _icon_buttons.has(action):
+		var btn: HudWidgets.CircleIconButton = _icon_buttons[action]
+		btn.set_state(is_active, bool(_active.get(action, false)), badge)
+
+
+func set_drift_status(
+	total_score: int,
+	active_points: float,
+	combo: int,
+	_grace_ratio: float,
+	is_active: bool,
+	_in_zone: bool = false
+) -> void:
+	total_score_label.text = "DRIFT SCORE: %d" % total_score
+	var show_active := is_active or active_points >= 5.0
+	active_drift_label.visible = show_active
+	if show_active:
+		active_drift_label.text = "+%d (x%d)" % [int(round(active_points)), combo]
 
 
 func show_drift_banked(points: int, combo: int, is_new_best: bool, coins_earned: int = 0) -> void:
@@ -344,12 +427,8 @@ func show_drift_banked(points: int, combo: int, is_new_best: bool, coins_earned:
 	popup_label.modulate.a = 1.0
 	_popup_timer = 1.8
 	var suffix := " (+%dc)" % coins_earned if coins_earned > 0 else ""
-	if is_new_best:
-		popup_label.text = "+%d (x%d) BEST!%s" % [points, combo, suffix]
-		popup_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.24, 1.0))
-	else:
-		popup_label.text = "+%d (x%d)%s" % [points, combo, suffix]
-		popup_label.add_theme_color_override("font_color", Color(0.65, 1.0, 0.72, 1.0))
+	popup_label.text = ("+%d (x%d) BEST!%s" if is_new_best else "+%d (x%d)%s") % [points, combo, suffix]
+	popup_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.24, 1.0) if is_new_best else Color(0.65, 1.0, 0.72, 1.0))
 
 
 func show_jump_toast(distance_m: float, coins_earned: int, is_best: bool) -> void:
@@ -361,6 +440,14 @@ func show_jump_toast(distance_m: float, coins_earned: int, is_best: bool) -> voi
 	popup_label.add_theme_color_override("font_color", Color(0.45, 0.92, 1.0, 1.0))
 
 
+func show_race_toast(msg: String, col: Color = Color(0.32, 0.96, 0.58, 1.0)) -> void:
+	popup_label.visible = true
+	popup_label.modulate.a = 1.0
+	_popup_timer = 2.2
+	popup_label.text = msg
+	popup_label.add_theme_color_override("font_color", col)
+
+
 func update_minimap(pos: Vector3, forward_dir: Vector3, traffic: Array[Vector3] = []) -> void:
 	if minimap != null:
 		minimap.update_map(pos, forward_dir, traffic)
@@ -368,11 +455,14 @@ func update_minimap(pos: Vector3, forward_dir: Vector3, traffic: Array[Vector3] 
 
 func release_all() -> void:
 	_pointers.clear()
+	if _wheel_ctrl != null:
+		_wheel_ctrl.reset_wheel()
+	steer_value = 0.0
 	_refresh()
 
 
 # ----------------------------------------------------------------------------
-# Pointer tracking (touch + mouse)
+# Multi-Touch & Mouse Hit-Testing
 # ----------------------------------------------------------------------------
 
 func _input(event: InputEvent) -> void:
@@ -381,12 +471,12 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed:
-			_pointer_moved(touch.index, touch.position)
+			_pointer_down(touch.index, touch.position)
 		else:
-			_pointer_released(touch.index)
+			_pointer_up(touch.index)
 	elif event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
-		_pointer_moved(drag.index, drag.position)
+		_pointer_move(drag.index, drag.position)
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index != MOUSE_BUTTON_LEFT:
@@ -394,61 +484,108 @@ func _input(event: InputEvent) -> void:
 		if DisplayServer.is_touchscreen_available():
 			return
 		if mb.pressed:
-			_pointer_moved(MOUSE_POINTER, mb.position)
+			_pointer_down(MOUSE_POINTER, mb.position)
 		else:
-			_pointer_released(MOUSE_POINTER)
+			_pointer_up(MOUSE_POINTER)
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if _pointers.has(MOUSE_POINTER):
-			_pointer_moved(MOUSE_POINTER, mm.position)
+			_pointer_move(MOUSE_POINTER, mm.position)
 
 
-func _pointer_moved(id: int, pos: Vector2) -> void:
+func _pointer_down(id: int, pos: Vector2) -> void:
+	if SaveManager.control_mode == 0 and steer_wheel_anchor.visible and _wheel_ctrl != null:
+		if _wheel_ctrl.handle_pointer_down(id, pos):
+			_pointers[id] = "__wheel__"
+			return
 	_pointers[id] = _hit_test(pos)
 	_refresh()
 
 
-func _pointer_released(id: int) -> void:
+func _pointer_move(id: int, pos: Vector2) -> void:
+	if _pointers.get(id, "") == "__wheel__":
+		if _wheel_ctrl != null:
+			_wheel_ctrl.handle_pointer_move(id, pos)
+		return
+	_pointers[id] = _hit_test(pos)
+	_refresh()
+
+
+func _pointer_up(id: int) -> void:
+	if _pointers.get(id, "") == "__wheel__":
+		if _wheel_ctrl != null:
+			_wheel_ctrl.handle_pointer_up(id)
 	_pointers.erase(id)
 	_refresh()
 
 
 func _hit_test(pos: Vector2) -> String:
-	for i in range(_action_order.size() - 1, -1, -1):
-		var action: String = _action_order[i]
-		var btn: Panel = _buttons[action]
-		if btn.visible and btn.get_global_rect().has_point(pos):
+	for i in range(_target_order.size() - 1, -1, -1):
+		var action: String = _target_order[i]
+		var ctrl: Control = _touch_targets[action]
+		if ctrl.is_visible_in_tree() and ctrl.get_global_rect().has_point(pos):
 			return action
 	return ""
 
 
 func _refresh() -> void:
 	var now: Dictionary = {}
-	for action in _action_order:
+	for action in _target_order:
 		now[action] = false
 	for id in _pointers.keys():
 		var action: String = _pointers[id]
-		if action != "" and now.has(action):
+		if action != "" and action != "__wheel__" and now.has(action):
 			now[action] = true
 
-	for action in _action_order:
+	for action in _target_order:
 		var is_down: bool = now[action]
 		var was_down: bool = _active[action]
-		if is_down != was_down:
-			_active[action] = is_down
-			var btn: Panel = _buttons[action]
-			var style: StyleBox = _active_styles[action] if is_down else _normal_styles[action]
-			btn.add_theme_stylebox_override("panel", style)
+		_active[action] = is_down
 		if is_down and not was_down:
-			if action == "camera":
-				camera_switch_pressed.emit()
-			elif action == "reset":
-				reset_pressed.emit()
-			elif action == "pause":
-				set_paused(true)
+			_on_action_pressed(action)
 
 	steer_left_down = bool(now["steer_left"])
 	steer_right_down = bool(now["steer_right"])
 	gas_down = bool(now["gas"])
 	brake_down = bool(now["brake"])
 	handbrake_down = bool(now["handbrake"])
+
+	var new_horn := bool(now["horn"])
+	if new_horn != horn_down:
+		horn_down = new_horn
+		horn_changed.emit(horn_down)
+
+	if _gas_pedal != null:
+		_gas_pedal.set_pressed(gas_down)
+	if _brake_pedal != null:
+		_brake_pedal.set_pressed(brake_down)
+
+
+func _on_action_pressed(action: String) -> void:
+	match action:
+		"settings", "pause":
+			set_paused(true)
+		"camera":
+			camera_switch_pressed.emit()
+		"repair":
+			repair_pressed.emit()
+		"recover":
+			reset_pressed.emit()
+		"awd":
+			awd_toggled.emit(true)
+		"difflock":
+			diff_lock_toggled.emit(true)
+		"drift":
+			drift_assist_toggled.emit(true)
+		"headlight":
+			headlights_pressed.emit()
+		"highbeam":
+			high_beam_pressed.emit()
+		"ind_left":
+			indicator_pressed.emit(-1)
+		"ind_right":
+			indicator_pressed.emit(1)
+		"hazard":
+			indicator_pressed.emit(2)
+		"engine":
+			engine_toggle_pressed.emit()

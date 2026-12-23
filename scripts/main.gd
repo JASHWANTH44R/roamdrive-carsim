@@ -1,7 +1,5 @@
 extends Node3D
-## EXTREME DESERT ADVENTURE — Open World Scene Controller.
-## Replaces the old city map with a single continuous 1536m x 1536m desert
-## featuring all 7 interconnected zones, sandstorms, tire tracks, and rally circuit.
+## EXTREME DESERT ADVENTURE — Open World + GTA-Style Vehicle HUD Controller.
 
 @onready var car: SimCar = $Car
 @onready var camera_rig: CameraRig = $CameraRig
@@ -27,9 +25,33 @@ func _ready() -> void:
 	var cfg := SaveManager.get_vehicle_config(SaveManager.selected_vehicle_id)
 	car.apply_vehicle_config(cfg)
 
-	# 3. Wire UI & world signals.
+	# 3. Wire GTA-style HUD controls -> SimCar.
 	hud.camera_switch_pressed.connect(_on_camera_switch_pressed)
 	hud.reset_pressed.connect(_on_reset_pressed)
+	hud.repair_pressed.connect(_on_repair_pressed)
+	hud.awd_toggled.connect(func(_v: bool) -> void:
+		car.set_awd(not car.awd_enabled)
+		hud.show_race_toast("4WD ON" if car.awd_enabled else "2WD (RWD)")
+	)
+	hud.diff_lock_toggled.connect(func(_v: bool) -> void:
+		car.set_diff_lock(not car.diff_lock)
+		hud.show_race_toast("DIFF LOCK ON" if car.diff_lock else "DIFF LOCK OFF")
+	)
+	hud.drift_assist_toggled.connect(func(_v: bool) -> void:
+		car.set_drift_assist(not car.drift_assist)
+		hud.show_race_toast("DRIFT MODE ON" if car.drift_assist else "DRIFT MODE OFF")
+	)
+	hud.headlights_pressed.connect(car.toggle_headlights)
+	hud.high_beam_pressed.connect(car.toggle_high_beam)
+	hud.indicator_pressed.connect(car.set_indicator_mode)
+	hud.engine_toggle_pressed.connect(func() -> void:
+		car.set_engine_running(not car.engine_running)
+		hud.show_race_toast("ENGINE STARTED" if car.engine_running else "ENGINE STOPPED")
+	)
+	hud.horn_changed.connect(car.set_horn)
+	hud.gear_mode_selected.connect(car.set_gear_mode)
+	hud.manual_shift_pressed.connect(car.shift_manual)
+
 	hud.garage_requested.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/garage.tscn"))
 	hud.main_menu_requested.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/main_menu.tscn"))
 
@@ -37,6 +59,7 @@ func _ready() -> void:
 	car.drift_banked.connect(_on_drift_banked)
 	car.jump_landed.connect(_on_jump_landed)
 	car.damage_changed.connect(hud.set_health)
+	car.fuel_changed.connect(hud.set_fuel)
 
 	desert_world.zone_changed.connect(hud.set_zone_name)
 	desert_world.storm_state_changed.connect(func(active: bool, _int: float) -> void:
@@ -58,7 +81,9 @@ func _ready() -> void:
 	hud.set_camera_mode(camera_rig.get_mode_name())
 	hud.set_coins(SaveManager.coins)
 	hud.set_health(car.health)
+	hud.set_fuel(car.fuel)
 	hud.set_zone_name(desert_world.current_zone)
+	hud.sync_vehicle_states(car)
 	_apply_quality_settings()
 
 
@@ -71,10 +96,14 @@ func _exit_tree() -> void:
 
 func _physics_process(_delta: float) -> void:
 	var steer := 0.0
-	if hud.steer_left_down:
-		steer += 1.0
-	if hud.steer_right_down:
-		steer -= 1.0
+	if SaveManager.control_mode == 0:
+		steer = hud.steer_value
+	elif SaveManager.control_mode == 1:
+		if hud.steer_left_down:
+			steer += 1.0
+		if hud.steer_right_down:
+			steer -= 1.0
+
 	car.set_touch_input(
 		steer,
 		1.0 if hud.gas_down else 0.0,
@@ -105,6 +134,7 @@ func _process(delta: float) -> void:
 		car.drift_grace_ratio,
 		car.is_drifting
 	)
+	hud.sync_vehicle_states(car)
 
 	_minimap_timer += delta
 	if _minimap_timer >= 0.05:
@@ -162,10 +192,15 @@ func _on_camera_switch_pressed() -> void:
 	camera_rig.cycle_mode()
 
 
+func _on_repair_pressed() -> void:
+	car.repair_only()
+	hud.show_race_toast("REPAIRED & REFUELED!", Color(0.32, 0.96, 0.58, 1.0))
+
+
 func _on_reset_pressed() -> void:
 	_reset_car()
 
 
 func _reset_car() -> void:
-	car.reset_to(_spawn_transform)
+	car.recover_nearest_road()
 	camera_rig.snap()

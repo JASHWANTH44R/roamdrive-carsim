@@ -1,7 +1,7 @@
 extends Node
 ## Autoload: SaveManager
 ## Persists coins, unlocked vehicles, per-vehicle customization/upgrades,
-## best scores, and settings using Godot's ConfigFile at user://save.cfg.
+## best scores, and HUD/control/graphics settings using ConfigFile at user://save.cfg.
 
 signal coins_changed(total_coins: int)
 signal garage_changed
@@ -22,7 +22,7 @@ const UPGRADE_COSTS := [150, 350, 650]
 const WHEEL_STYLE_NAMES := ["Stock Silver", "Sport Gold", "Deep Dark"]
 const BODY_KIT_NAMES := ["Stock", "Street Lip", "GT Aero"]
 const QUALITY_NAMES := ["Low", "Medium", "High"]
-const CONTROL_NAMES := ["Buttons", "Tilt"]
+const CONTROL_NAMES := ["Steering Wheel", "Buttons", "Tilt"]
 
 var coins := 500
 var selected_vehicle_id := "sedan"
@@ -34,13 +34,14 @@ var best_jump_meters := 0.0
 var graphics_quality := 1      # 0=Low, 1=Medium, 2=High
 var sound_enabled := true
 var master_volume := 0.85      # 0..1
-var control_mode := 0          # 0=Buttons, 1=Tilt
+var control_mode := 0          # 0=Steering Wheel, 1=Buttons, 2=Tilt
+var steer_sensitivity := 1.0   # 0.5..2.0
+var hud_scale := 1.0           # 0.8..1.2
 
-# Per-vehicle customization and upgrades keyed by vehicle id.
 var _paint_colors: Dictionary = {}
 var _wheel_styles: Dictionary = {}
 var _body_kits: Dictionary = {}
-var _upgrades: Dictionary = {} # id -> { "engine": int, "tires": int, "suspension": int }
+var _upgrades: Dictionary = {}
 
 var _catalog: Array[VehicleData] = []
 var _catalog_by_id: Dictionary = {}
@@ -133,8 +134,6 @@ func record_jump_distance(meters: float) -> void:
 		save_game()
 
 
-# --- Customization ----------------------------------------------------------
-
 func get_paint_color(id: String) -> Color:
 	if _paint_colors.has(id):
 		return _paint_colors[id]
@@ -167,8 +166,6 @@ func set_body_kit(id: String, kit_idx: int) -> void:
 	save_game()
 	garage_changed.emit()
 
-
-# --- Upgrades ---------------------------------------------------------------
 
 func get_upgrade_level(id: String, stat: String) -> int:
 	if not _upgrades.has(id):
@@ -235,7 +232,19 @@ func set_master_volume(vol: float) -> void:
 
 
 func set_control_mode(mode: int) -> void:
-	control_mode = clampi(mode, 0, 1)
+	control_mode = clampi(mode, 0, CONTROL_NAMES.size() - 1)
+	save_game()
+	settings_changed.emit()
+
+
+func set_steer_sensitivity(val: float) -> void:
+	steer_sensitivity = clampf(val, 0.5, 2.0)
+	save_game()
+	settings_changed.emit()
+
+
+func set_hud_scale(val: float) -> void:
+	hud_scale = clampf(val, 0.8, 1.2)
 	save_game()
 	settings_changed.emit()
 
@@ -250,18 +259,16 @@ func apply_global_settings() -> void:
 	var vp := get_viewport()
 	if vp != null:
 		match graphics_quality:
-			0: # Low: fastest for budget Android GPUs
+			0:
 				vp.msaa_3d = Viewport.MSAA_DISABLED
 				vp.scaling_3d_scale = 0.8
-			1: # Medium: balanced 60 FPS target
+			1:
 				vp.msaa_3d = Viewport.MSAA_DISABLED
 				vp.scaling_3d_scale = 1.0
-			2: # High: crisp native resolution + 2x MSAA
+			2:
 				vp.msaa_3d = Viewport.MSAA_2X
 				vp.scaling_3d_scale = 1.0
 
-
-# --- ConfigFile persistence -------------------------------------------------
 
 func save_game() -> void:
 	var cfg := ConfigFile.new()
@@ -275,6 +282,8 @@ func save_game() -> void:
 	cfg.set_value("settings", "sound_enabled", sound_enabled)
 	cfg.set_value("settings", "master_volume", master_volume)
 	cfg.set_value("settings", "control_mode", control_mode)
+	cfg.set_value("settings", "steer_sensitivity", steer_sensitivity)
+	cfg.set_value("settings", "hud_scale", hud_scale)
 
 	for v in _catalog:
 		var section := "vehicle_" + v.id
@@ -311,7 +320,9 @@ func load_game() -> void:
 	graphics_quality = clampi(int(cfg.get_value("settings", "graphics_quality", 1)), 0, 2)
 	sound_enabled = bool(cfg.get_value("settings", "sound_enabled", true))
 	master_volume = clampf(float(cfg.get_value("settings", "master_volume", 0.85)), 0.0, 1.0)
-	control_mode = clampi(int(cfg.get_value("settings", "control_mode", 0)), 0, 1)
+	control_mode = clampi(int(cfg.get_value("settings", "control_mode", 0)), 0, SaveManager.CONTROL_NAMES.size() - 1)
+	steer_sensitivity = clampf(float(cfg.get_value("settings", "steer_sensitivity", 1.0)), 0.5, 2.0)
+	hud_scale = clampf(float(cfg.get_value("settings", "hud_scale", 1.0)), 0.8, 1.2)
 
 	for v in _catalog:
 		var section := "vehicle_" + v.id
