@@ -531,7 +531,7 @@ func _build_rocky_arch_and_spires() -> void:
 	var arch_h := 19.0
 	for i in range(segs):
 		var frac := float(i) / float(segs - 1)
-		var ang := lerp(PI, 0.0, frac)
+		var ang := lerpf(PI, 0.0, frac)
 		var px := cos(ang) * arch_span
 		var py := sin(ang) * arch_h
 		var r_mesh := _make_sculpted_rock_mesh(200 + i, Vector3(4.8, 5.2, 5.5), 0.28, rock_red)
