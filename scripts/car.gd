@@ -8,6 +8,7 @@ signal drift_banked(points: int, combo: int, is_new_best: bool)
 signal jump_landed(distance_m: float, is_new_best: bool)
 signal damage_changed(health: float)
 signal fuel_changed(fuel_pct: float)
+signal vehicle_destroyed
 
 const DAMAGE_SHADER := preload("res://shaders/car_damage.gdshader")
 const GEAR_THRESHOLDS := [0.0, 0.16, 0.30, 0.46, 0.63, 0.82, 1.05]
@@ -70,6 +71,7 @@ var touch_throttle := 0.0
 var touch_brake := 0.0
 var touch_handbrake := false
 var showcase_mode := false
+var is_destroyed := false
 var desert_world: DesertWorld = null
 
 # --- GTA Vehicle Function States --------------------------------------------
@@ -127,6 +129,7 @@ var _rim_mat: StandardMaterial3D
 var _headlight_mat: StandardMaterial3D
 var _taillight_mat: StandardMaterial3D
 var _smoke_mat: StandardMaterial3D
+var _wreck_smoke: GPUParticles3D
 var _current_paint := Color(0.86, 0.22, 0.16, 1.0)
 var _is_night := false
 
@@ -198,6 +201,32 @@ func _init_dust_material() -> void:
 			smoke_rl.material_override = _smoke_mat
 			if smoke_rr != null:
 				smoke_rr.material_override = _smoke_mat
+
+	# Thick dark wreck fire/smoke plume shown when car is destroyed by bombs
+	_wreck_smoke = GPUParticles3D.new()
+	_wreck_smoke.name = "WreckSmoke"
+	_wreck_smoke.position = Vector3(0.0, 0.85, 1.1)
+	_wreck_smoke.emitting = false
+	_wreck_smoke.amount = 24
+	_wreck_smoke.lifetime = 1.6
+	_wreck_smoke.local_coords = false
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 28.0
+	pm.initial_velocity_min = 2.5
+	pm.initial_velocity_max = 5.5
+	pm.gravity = Vector3(0, 1.2, 0)
+	_wreck_smoke.process_material = pm
+	var qmat := StandardMaterial3D.new()
+	qmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	qmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qmat.albedo_color = Color(0.12, 0.11, 0.11, 0.78)
+	qmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	var qm := QuadMesh.new()
+	qm.size = Vector2(2.2, 2.2)
+	qm.material = qmat
+	_wreck_smoke.draw_pass_1 = qm
+	add_child(_wreck_smoke)
 
 
 func _setup_r8_model() -> void:
@@ -582,19 +611,41 @@ func _sync_blinker_lights() -> void:
 
 
 func repair_only() -> void:
+	is_destroyed = false
 	fuel = 100.0
 	fuel_changed.emit(fuel)
+	if _wreck_smoke != null:
+		_wreck_smoke.emitting = false
 	if crash_system != null:
 		crash_system.repair()
 
 
 func apply_blast_damage(dmg: float, blast_center: Vector3, impulse: Vector3) -> void:
 	apply_central_impulse(impulse)
+	if is_destroyed:
+		return
 	if crash_system != null and dmg > 0.5:
 		var hit_dir := (blast_center - global_position).normalized()
 		if hit_dir.length_squared() < 0.01:
 			hit_dir = Vector3.UP
 		crash_system.apply_external_damage(dmg, global_position + Vector3(0.0, 0.7, 0.0), hit_dir)
+		if crash_system.health <= 0.0:
+			destroy_vehicle()
+
+
+func destroy_vehicle() -> void:
+	if is_destroyed:
+		return
+	is_destroyed = true
+	engine_running = false
+	engine_force = 0.0
+	set_horn(false)
+	for entry in _wheel_rig:
+		var w: VehicleWheel3D = entry["wheel"]
+		w.brake = handbrake_force
+	if _wreck_smoke != null:
+		_wreck_smoke.emitting = true
+	vehicle_destroyed.emit()
 
 
 func recover_nearest_road() -> void:
@@ -667,6 +718,8 @@ func respawn() -> void:
 func _on_damage_changed(new_health: float) -> void:
 	health = new_health
 	damage_changed.emit(new_health)
+	if health <= 0.0 and not is_destroyed:
+		destroy_vehicle()
 
 
 # ----------------------------------------------------------------------------
@@ -675,6 +728,13 @@ func _on_damage_changed(new_health: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	if showcase_mode:
+		return
+	if is_destroyed:
+		engine_force = 0.0
+		for w: VehicleWheel3D in [wheel_fl, wheel_fr, wheel_rl, wheel_rr]:
+			w.brake = handbrake_force
+		if car_audio != null:
+			car_audio.update_audio(delta, 0.0, 0.0, 0.0, 0.0, false)
 		return
 
 	# Indicator blinking timer

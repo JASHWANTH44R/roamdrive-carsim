@@ -1,18 +1,12 @@
 extends Node3D
 class_name DesertWorld
-## EXTREME DESERT ADVENTURE — Continuous 1600m x 1600m Open World Map.
+## EXTREME DESERT ADVENTURE — Continuous 1440m x 1440m Open World Map.
 ##
-## 7 interconnected zones in one continuous HeightMapShape3D + chunked ArrayMesh:
-##   1. Endless Sand Dunes (NW)
-##   2. Rocky Mountain Region + Giant Stone Arch (N)
-##   3. Giant Canyon Walls + Arched Canyon Bridge (W/SW)
-##   4. Moon Crater Valley (NE)
-##   5. Extreme Off-Road Racing Zone + Rally Circuit (S)
-##   6. Underground Cave Network + Glowing Crystals (SE)
-##   7. Abandoned Research Station + Radar Dish (E)
-##
-## Also manages dynamic sandstorms, tire-track MultiMesh pool, rally checkpoints,
-## and per-surface terrain friction/drag queries for SimCar.
+## Features:
+##   * Finer 241x241 (6m step) HeightMapShape3D + 4x4 chunked ArrayMesh terrain
+##   * Sculpted displaced craggy canyon cliffs, natural stone arch, & mountain peaks
+##   * Roadside desert cacti, scrub bushes, rock clusters & road markers
+##   * 7 interconnected zones + natural carved dirt roads + rally circuit + cave
 
 signal zone_changed(zone_name: String)
 signal storm_state_changed(active: bool, intensity: float)
@@ -22,65 +16,64 @@ signal race_finished(lap_time_sec: float, is_best: bool)
 
 const TERRAIN_SHADER := preload("res://shaders/desert_terrain.gdshader")
 
-const GRID_N := 193             # 193x193 samples -> 192 quads/axis
-const STEP_M := 8.0             # 192 * 8 = 1536 m x 1536 m (-768 .. +768)
-const HALF_EXTENT := 768.0
-const CHUNK_DIVS := 4           # 4x4 = 16 frustum-culled visual chunks (48x48 quads each)
-const MAX_TRACKS := 420
+const GRID_N := 241             # 241x241 samples -> 240 quads/axis
+const STEP_M := 6.0             # 240 * 6 = 1440 m x 1440 m (-720 .. +720)
+const HALF_EXTENT := 720.0
+const CHUNK_DIVS := 4           # 4x4 = 16 frustum-culled visual chunks (60x60 quads each)
+const MAX_TRACKS := 480
 
-# Road loop waypoints connecting all 7 zones continuously.
 const MAIN_ROAD := [
-	Vector2(0.0, 140.0),      # Central Hub / Racing Start
-	Vector2(-210.0, 230.0),   # South Canyon Approach
-	Vector2(-400.0, 140.0),   # Canyon Gorge & Bridge
-	Vector2(-455.0, -110.0),  # West Dune Rim
-	Vector2(-350.0, -330.0),  # Endless Sand Dunes Trail
-	Vector2(-150.0, -445.0),  # Mountain West Pass
-	Vector2(0.0, -415.0),     # Under Giant Rock Arch
-	Vector2(185.0, -430.0),   # Mountain East Pass
-	Vector2(380.0, -315.0),   # Moon Crater Valley
-	Vector2(445.0, -75.0),    # Lunar-Desert Border
-	Vector2(260.0, 40.0),     # Abandoned Research Base
-	Vector2(440.0, 185.0),    # Cave North Portal
-	Vector2(385.0, 335.0),    # Underground Crystal Cavern
-	Vector2(245.0, 380.0),    # Cave West Exit
-	Vector2(70.0, 330.0),     # Off-Road South Straight
-	Vector2(0.0, 140.0),      # Back to Hub
+	Vector2(0.0, 130.0),      # Central Hub / Rally Start
+	Vector2(-200.0, 220.0),   # South Canyon Approach
+	Vector2(-385.0, 140.0),   # Canyon Gorge & Bridge
+	Vector2(-440.0, -105.0),  # West Dune Rim
+	Vector2(-340.0, -320.0),  # Endless Sand Dunes Trail
+	Vector2(-145.0, -430.0),  # Mountain West Pass
+	Vector2(0.0, -400.0),     # Under Giant Rock Arch
+	Vector2(180.0, -415.0),   # Mountain East Pass
+	Vector2(370.0, -305.0),   # Moon Crater Valley
+	Vector2(430.0, -70.0),    # Lunar-Desert Border
+	Vector2(250.0, 35.0),     # Abandoned Research Base
+	Vector2(425.0, 180.0),    # Cave North Portal
+	Vector2(370.0, 325.0),    # Underground Crystal Cavern
+	Vector2(235.0, 370.0),    # Cave West Exit
+	Vector2(65.0, 320.0),     # Off-Road South Straight
+	Vector2(0.0, 130.0),      # Back to Hub
 ]
 
-const CROSS_ROAD_A := [Vector2(0.0, 140.0), Vector2(0.0, -130.0), Vector2(0.0, -415.0)]
-const CROSS_ROAD_B := [Vector2(0.0, -40.0), Vector2(260.0, 40.0)]
+const CROSS_ROAD_A := [Vector2(0.0, 130.0), Vector2(0.0, -140.0), Vector2(0.0, -400.0)]
+const CROSS_ROAD_B := [Vector2(0.0, -40.0), Vector2(250.0, 35.0)]
 const RALLY_LOOP := [
-	Vector2(0.0, 140.0),
-	Vector2(-165.0, 225.0),
-	Vector2(-145.0, 370.0),
-	Vector2(40.0, 360.0),
-	Vector2(0.0, 140.0),
+	Vector2(0.0, 130.0),
+	Vector2(-160.0, 215.0),
+	Vector2(-140.0, 355.0),
+	Vector2(40.0, 345.0),
+	Vector2(0.0, 130.0),
 ]
 
 const CRATERS := [
-	{"pos": Vector2(360.0, -290.0), "r": 62.0, "d": 11.0},
-	{"pos": Vector2(465.0, -370.0), "r": 48.0, "d": 9.0},
-	{"pos": Vector2(285.0, -405.0), "r": 44.0, "d": 8.0},
-	{"pos": Vector2(475.0, -225.0), "r": 54.0, "d": 9.5},
-	{"pos": Vector2(370.0, -445.0), "r": 38.0, "d": 7.0},
-	{"pos": Vector2(545.0, -310.0), "r": 46.0, "d": 8.5},
-	{"pos": Vector2(290.0, -220.0), "r": 34.0, "d": 6.5},
+	{"pos": Vector2(350.0, -280.0), "r": 58.0, "d": 11.0},
+	{"pos": Vector2(455.0, -355.0), "r": 46.0, "d": 9.0},
+	{"pos": Vector2(275.0, -390.0), "r": 42.0, "d": 8.0},
+	{"pos": Vector2(465.0, -215.0), "r": 52.0, "d": 9.5},
+	{"pos": Vector2(360.0, -430.0), "r": 36.0, "d": 7.0},
+	{"pos": Vector2(530.0, -295.0), "r": 44.0, "d": 8.5},
+	{"pos": Vector2(280.0, -210.0), "r": 32.0, "d": 6.5},
 ]
 
 const RALLY_CHECKPOINTS := [
-	Vector3(0.0, 0.0, 140.0),
-	Vector3(-165.0, 0.0, 225.0),
-	Vector3(-145.0, 0.0, 370.0),
-	Vector3(40.0, 0.0, 360.0),
+	Vector3(0.0, 0.0, 130.0),
+	Vector3(-160.0, 0.0, 215.0),
+	Vector3(-140.0, 0.0, 355.0),
+	Vector3(40.0, 0.0, 345.0),
 ]
 
 var storm_intensity := 0.0
 var wind_vector := Vector3.ZERO
-var current_zone := "Off-Road Hub"
+var current_zone := "DESERT HUB"
 
 var _storm_active := false
-var _storm_timer := 38.0 # First sandstorm arrives after 38s
+var _storm_timer := 40.0
 
 var _heights := PackedFloat32Array()
 var _terrain_mat: ShaderMaterial
@@ -89,13 +82,11 @@ var _base_lights: Array[OmniLight3D] = []
 var _sand_particles: GPUParticles3D
 var _moon_mesh: MeshInstance3D
 
-# Tire track ring buffer
 var _track_mm: MultiMesh
 var _track_mmi: MultiMeshInstance3D
 var _track_idx := 0
 var _last_track_pos := [Vector3.ZERO, Vector3.ZERO]
 
-# Off-road rally race state
 var _race_active := false
 var _race_next_cp := 0
 var _race_time := 0.0
@@ -109,6 +100,7 @@ func build_world() -> void:
 	_build_rocky_arch_and_spires()
 	_build_canyon_walls_and_bridge()
 	_build_moon_boulders_and_sky_moon()
+	_build_desert_props_and_flora()
 	_build_abandoned_base()
 	_build_underground_cave()
 	_build_offroad_racing_zone()
@@ -119,11 +111,11 @@ func build_world() -> void:
 func set_night_mode(is_night: bool) -> void:
 	for l in _base_lights:
 		if is_instance_valid(l):
-			l.light_energy = 2.6 if is_night else 0.7
+			l.light_energy = 2.8 if is_night else 0.7
 	if _moon_mesh != null:
 		var mat := _moon_mesh.get_active_material(0)
 		if mat is StandardMaterial3D:
-			(mat as StandardMaterial3D).emission_energy_multiplier = 1.6 if is_night else 0.55
+			(mat as StandardMaterial3D).emission_energy_multiplier = 1.6 if is_night else 0.6
 
 
 func update_environment(delta: float, player: Node3D) -> void:
@@ -131,11 +123,10 @@ func update_environment(delta: float, player: Node3D) -> void:
 		return
 	var ppos := player.global_position
 
-	# 1. Dynamic sandstorm cycle
 	_storm_timer -= delta
 	if _storm_timer <= 0.0:
 		_storm_active = not _storm_active
-		_storm_timer = 24.0 if _storm_active else 46.0
+		_storm_timer = 22.0 if _storm_active else 48.0
 		storm_state_changed.emit(_storm_active, 1.0 if _storm_active else 0.0)
 
 	var target_storm := 1.0 if _storm_active else 0.0
@@ -146,13 +137,11 @@ func update_environment(delta: float, player: Node3D) -> void:
 		_sand_particles.global_position = ppos + Vector3(-16.0, 3.5, -6.0)
 		_sand_particles.emitting = storm_intensity > 0.15
 
-	# 2. Zone detection
 	var new_zone := _detect_zone(Vector2(ppos.x, ppos.z))
 	if new_zone != current_zone:
 		current_zone = new_zone
 		zone_changed.emit(current_zone)
 
-	# 3. Rally checkpoint progression
 	if _race_active:
 		_race_time += delta
 	_check_rally_checkpoints(ppos)
@@ -181,7 +170,7 @@ func stamp_tire_track(wheel_idx: int, contact_pos: Vector3, normal: Vector3, for
 
 func get_surface_info(world_pos: Vector3) -> Dictionary:
 	var p := Vector2(world_pos.x, world_pos.z)
-	if p.distance_to(Vector2(385.0, 325.0)) < 95.0:
+	if p.distance_to(Vector2(370.0, 315.0)) < 95.0:
 		return {"surface": "cave", "grip": 0.90, "drag": 0.05, "low_grav": false}
 	var road_w := _road_weight(p.x, p.y)
 	if road_w > 0.45:
@@ -212,8 +201,10 @@ func get_terrain_height(x: float, z: float) -> float:
 
 
 func get_spawn_transform() -> Transform3D:
-	var h := get_terrain_height(0.0, 96.0)
-	return Transform3D(Basis.IDENTITY, Vector3(0.0, h + 0.35, 96.0))
+	# Spawn facing North (-Z) down the central road toward the Stone Arch, Mountains & Dunes!
+	var h := get_terrain_height(0.0, 108.0)
+	var look_north := Basis(Vector3.UP, PI)
+	return Transform3D(look_north, Vector3(0.0, h + 0.45, 108.0))
 
 
 # ----------------------------------------------------------------------------
@@ -223,38 +214,38 @@ func get_spawn_transform() -> Transform3D:
 func _compute_height(x: float, z: float) -> float:
 	var p := Vector2(x, z)
 
-	# Base desert rolling undulation
-	var h := sin(x * 0.011) * cos(z * 0.013) * 3.2 + sin(x * 0.029 + z * 0.021) * 1.4
+	var h := sin(x * 0.012) * cos(z * 0.014) * 3.4 + sin(x * 0.031 + z * 0.023) * 1.6
 
-	# Zone 1: Endless Sand Dunes (NW: center -380, -340)
-	var dune_w := _zone_falloff(p, Vector2(-380.0, -340.0), 160.0, 410.0)
+	# Zone 1: Endless Sand Dunes (sharp wind-sculpted asymmetric dune crests!)
+	var dune_w := _zone_falloff(p, Vector2(-360.0, -320.0), 150.0, 400.0)
 	if dune_w > 0.001:
-		var phase := x * 0.052 + z * 0.028 + sin(z * 0.018) * 1.8
-		var ridge := pow(absf(sin(phase)), 1.35) * 17.5
-		var cross_dune := sin(z * 0.044 - x * 0.015) * 4.5
-		h += dune_w * (ridge + cross_dune - 4.0)
+		var phase := x * 0.056 + z * 0.030 + sin(z * 0.020) * 1.9
+		var wave := sin(phase)
+		var ridge := (1.0 - absf(wave)) * 18.5 # Sharp crisp Sahara dune ridge!
+		var cross_dune := sin(z * 0.048 - x * 0.016) * 4.0
+		h += dune_w * (ridge + cross_dune - 4.5)
 
-	# Zone 2: Rocky Mountain Region (N: center 0, -490)
-	var mtn_w := _zone_falloff(p, Vector2(0.0, -510.0), 90.0, 290.0)
+	# Zone 2: Rocky Mountain Region (N: center 0, -485)
+	var mtn_w := _zone_falloff(p, Vector2(0.0, -490.0), 90.0, 285.0)
 	if mtn_w > 0.001:
 		var peak := (
-			absf(sin(x * 0.026) * cos(z * 0.024)) * 52.0
-			+ absf(sin(x * 0.065 + z * 0.04)) * 18.0
+			absf(sin(x * 0.028) * cos(z * 0.026)) * 54.0
+			+ absf(sin(x * 0.070 + z * 0.045)) * 18.0
 		)
 		h += mtn_w * peak
 
-	# Zone 3: Giant Canyon Gorge (W/SW: carved corridor around x=-400, z=40..280)
-	var canyon_dist := absf(x + 400.0 + sin(z * 0.018) * 28.0)
-	var canyon_z_w := smoothstep(320.0, 210.0, absf(z - 150.0))
+	# Zone 3: Giant Canyon Gorge (W/SW: x=-385)
+	var canyon_dist := absf(x + 385.0 + sin(z * 0.020) * 26.0)
+	var canyon_z_w := smoothstep(310.0, 195.0, absf(z - 140.0))
 	if canyon_z_w > 0.001:
-		var floor_cut := smoothstep(42.0, 14.0, canyon_dist) * -14.0
-		var rim_wall := smoothstep(115.0, 58.0, canyon_dist) * smoothstep(24.0, 52.0, canyon_dist) * 34.0
+		var floor_cut := smoothstep(42.0, 14.0, canyon_dist) * -15.0
+		var rim_wall := smoothstep(115.0, 56.0, canyon_dist) * smoothstep(22.0, 48.0, canyon_dist) * 36.0
 		h += canyon_z_w * (floor_cut + rim_wall)
 
-	# Zone 4: Moon Crater Valley (NE: center 400, -330)
+	# Zone 4: Moon Crater Valley (NE: 390, -315)
 	var moon_w := _moon_weight(x, z)
 	if moon_w > 0.001:
-		var moon_base := sin(x * 0.022) * sin(z * 0.022) * 2.5 - 2.0
+		var moon_base := sin(x * 0.024) * sin(z * 0.024) * 2.5 - 2.0
 		for c in CRATERS:
 			var cp: Vector2 = c["pos"]
 			var r: float = c["r"]
@@ -263,60 +254,51 @@ func _compute_height(x: float, z: float) -> float:
 			if d < 1.35:
 				if d < 0.85:
 					moon_base -= depth * (1.0 - (d / 0.85) * (d / 0.85))
-				var rim := exp(-pow((d - 0.96) / 0.14, 2.0)) * (depth * 0.45)
+				var rim := exp(-pow((d - 0.96) / 0.14, 2.0)) * (depth * 0.48)
 				moon_base += rim
 		h = lerpf(h, moon_base, moon_w)
 
-	# Zone 6: Underground Cave Valley Cut (SE: corridor from (245, 380) -> (385, 335) -> (440, 185))
+	# Zone 6: Underground Cave Valley Cut (SE)
 	var cave_d := minf(
-		_seg_dist(p, Vector2(245.0, 380.0), Vector2(385.0, 335.0)),
-		_seg_dist(p, Vector2(385.0, 335.0), Vector2(440.0, 185.0))
+		_seg_dist(p, Vector2(235.0, 370.0), Vector2(370.0, 325.0)),
+		_seg_dist(p, Vector2(370.0, 325.0), Vector2(425.0, 180.0))
 	)
 	if cave_d < 70.0:
 		var floor_w := smoothstep(46.0, 16.0, cave_d)
 		h = lerpf(h, -9.0, floor_w)
 
-	# Zone 7: Abandoned Research Station Plateau (E: 260, 40)
-	var base_d := p.distance_to(Vector2(260.0, 40.0))
-	if base_d < 95.0:
-		var plat_w := smoothstep(95.0, 48.0, base_d)
-		h = lerpf(h, 6.0, plat_w)
+	# Zone 7: Abandoned Research Station Plateau (E: 250, 35)
+	var base_d := p.distance_to(Vector2(250.0, 35.0))
+	if base_d < 92.0:
+		h = lerpf(h, 6.0, smoothstep(92.0, 46.0, base_d))
 
-	# Zone 5: Off-Road Racing Hub & Jumps (S: 0, 140 .. 40, 360)
-	var hub_d := p.distance_to(Vector2(0.0, 140.0))
-	if hub_d < 75.0:
-		h = lerpf(h, 1.5, smoothstep(75.0, 32.0, hub_d))
+	# Zone 5: Hub & Start Area
+	var hub_d := p.distance_to(Vector2(0.0, 130.0))
+	if hub_d < 72.0:
+		h = lerpf(h, 1.5, smoothstep(72.0, 30.0, hub_d))
 
-	# Carve smooth drivable grades along all natural roads!
 	var road_w := _road_weight(x, z)
 	if road_w > 0.001:
-		var target_road_h := _road_elevation(x, z)
-		h = lerpf(h, target_road_h, road_w * 0.92)
+		h = lerpf(h, _road_elevation(x, z), road_w * 0.94)
 
-	# Raised world border ridge
 	var edge := maxf(absf(x), absf(z))
-	if edge > 690.0:
-		h += smoothstep(690.0, 765.0, edge) * 32.0
+	if edge > 650.0:
+		h += smoothstep(650.0, 718.0, edge) * 34.0
 
 	return h
 
 
 func _road_elevation(x: float, z: float) -> float:
 	var p := Vector2(x, z)
-	# Smooth gradual height profile across regions so roads never have sudden steps.
 	var base_h := 1.5
-	# Gentle climb toward mountain pass
-	base_h += _zone_falloff(p, Vector2(0.0, -415.0), 40.0, 220.0) * 11.0
-	# Gentle dip through canyon bridge approach (bridge deck crosses at y=10)
-	base_h += _zone_falloff(p, Vector2(-400.0, 140.0), 30.0, 160.0) * 4.5
-	# Gentle climb to Abandoned Research Station
-	base_h += _zone_falloff(p, Vector2(260.0, 40.0), 45.0, 140.0) * 4.5
-	# Dip into Underground Cave floor (-9.0)
+	base_h += _zone_falloff(p, Vector2(0.0, -400.0), 40.0, 210.0) * 11.0
+	base_h += _zone_falloff(p, Vector2(-385.0, 140.0), 30.0, 150.0) * 4.5
+	base_h += _zone_falloff(p, Vector2(250.0, 35.0), 42.0, 135.0) * 4.5
 	var cave_d := minf(
-		_seg_dist(p, Vector2(245.0, 380.0), Vector2(385.0, 335.0)),
-		_seg_dist(p, Vector2(385.0, 335.0), Vector2(440.0, 185.0))
+		_seg_dist(p, Vector2(235.0, 370.0), Vector2(370.0, 325.0)),
+		_seg_dist(p, Vector2(370.0, 325.0), Vector2(425.0, 180.0))
 	)
-	base_h = lerpf(base_h, -9.0, smoothstep(75.0, 25.0, cave_d))
+	base_h = lerpf(base_h, -9.0, smoothstep(72.0, 24.0, cave_d))
 	return base_h
 
 
@@ -325,7 +307,7 @@ func _zone_falloff(p: Vector2, center: Vector2, inner_r: float, outer_r: float) 
 
 
 func _moon_weight(x: float, z: float) -> float:
-	return _zone_falloff(Vector2(x, z), Vector2(400.0, -330.0), 170.0, 330.0)
+	return _zone_falloff(Vector2(x, z), Vector2(390.0, -315.0), 165.0, 320.0)
 
 
 func _road_weight(x: float, z: float) -> float:
@@ -334,11 +316,11 @@ func _road_weight(x: float, z: float) -> float:
 	d = minf(d, _polyline_dist(p, CROSS_ROAD_A))
 	d = minf(d, _polyline_dist(p, CROSS_ROAD_B))
 	d = minf(d, _polyline_dist(p, RALLY_LOOP))
-	return smoothstep(19.0, 8.5, d)
+	return smoothstep(18.0, 8.0, d)
 
 
 func _approx_slope(x: float, z: float) -> float:
-	var d := 6.0
+	var d := 5.0
 	var dx := absf(get_terrain_height(x + d, z) - get_terrain_height(x - d, z)) / (2.0 * d)
 	var dz := absf(get_terrain_height(x, z + d) - get_terrain_height(x, z - d)) / (2.0 * d)
 	return clampf(sqrt(dx * dx + dz * dz), 0.0, 1.0)
@@ -381,9 +363,8 @@ func _build_heightmap_and_terrain() -> void:
 			_heights[idx] = _compute_height(wx, wz)
 			moon_w[idx] = _moon_weight(wx, wz)
 			road_w[idx] = _road_weight(wx, wz)
-			rock_w[idx] = _zone_falloff(Vector2(wx, wz), Vector2(0.0, -510.0), 120.0, 320.0)
+			rock_w[idx] = _zone_falloff(Vector2(wx, wz), Vector2(0.0, -490.0), 110.0, 310.0)
 
-	# Physics HeightMapShape3D (uniform scale STEP_M so Jolt & GodotPhysics match 1:1)
 	var body := StaticBody3D.new()
 	body.name = "DesertTerrainBody"
 	body.collision_layer = 1
@@ -404,7 +385,6 @@ func _build_heightmap_and_terrain() -> void:
 	col.scale = Vector3(STEP_M, STEP_M, STEP_M)
 	body.add_child(col)
 
-	# Analytical vertex normals (seamless across chunks)
 	var normals := PackedVector3Array()
 	normals.resize(GRID_N * GRID_N)
 	for iz in range(GRID_N):
@@ -417,7 +397,6 @@ func _build_heightmap_and_terrain() -> void:
 			var hz := _heights[z0 * GRID_N + ix] - _heights[z1 * GRID_N + ix]
 			normals[iz * GRID_N + ix] = Vector3(hx, float(x1 - x0) * STEP_M, hz).normalized()
 
-	# Visual shader material
 	_terrain_mat = ShaderMaterial.new()
 	_terrain_mat.shader = TERRAIN_SHADER
 
@@ -457,7 +436,6 @@ func _build_heightmap_and_terrain() -> void:
 					var b := a + 1
 					var c := (lz + 1) * chunk_verts + lx
 					var d := c + 1
-					# Clockwise winding (+Y front face)
 					indices.append(a); indices.append(b); indices.append(c)
 					indices.append(b); indices.append(d); indices.append(c)
 
@@ -480,16 +458,46 @@ func _build_heightmap_and_terrain() -> void:
 
 
 # ----------------------------------------------------------------------------
-# Landmark Geometry for All 7 Zones
+# Sculpted Craggy Rock Mesh Generator (Replaces Blocky Boxes!)
 # ----------------------------------------------------------------------------
 
+func _make_sculpted_rock_mesh(seed_val: int, radii: Vector3, jaggedness: float, mat: Material) -> ArrayMesh:
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 10
+	sm.rings = 6
+	var arrays := sm.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+
+	for i in range(verts.size()):
+		var v := verts[i]
+		# Deterministic 3D trig displacement so rocks look jagged & natural
+		var d := (
+			sin(v.x * 3.7 + float(seed_val)) * 0.45
+			+ cos(v.y * 4.3 + float(seed_val) * 1.3) * 0.35
+			+ sin(v.z * 5.1 - float(seed_val) * 0.7) * 0.25
+		)
+		var disp := 1.0 + d * jaggedness
+		# Flatten bottom slightly so rock seats cleanly into terrain
+		var y_fac := 0.55 if v.y < -0.2 else 1.0
+		verts[i] = Vector3(v.x * radii.x * disp, v.y * radii.y * disp * y_fac, v.z * radii.z * disp)
+
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	var st := SurfaceTool.new()
+	st.create_from_arrays(arrays)
+	st.generate_normals()
+	var mesh := st.commit()
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
 func _build_boundary_cliffs() -> void:
-	# Invisible solid boundary walls at ±755m so players can't drive off the world edge.
 	var walls := [
-		[Vector3(0, 35, -758), Vector3(1530, 80, 12)],
-		[Vector3(0, 35, 758), Vector3(1530, 80, 12)],
-		[Vector3(-758, 35, 0), Vector3(12, 80, 1530)],
-		[Vector3(758, 35, 0), Vector3(12, 80, 1530)],
+		[Vector3(0, 35, -714), Vector3(1440, 80, 14)],
+		[Vector3(0, 35, 714), Vector3(1440, 80, 14)],
+		[Vector3(-714, 35, 0), Vector3(14, 80, 1440)],
+		[Vector3(714, 35, 0), Vector3(14, 80, 1440)],
 	]
 	for w in walls:
 		var sb := StaticBody3D.new()
@@ -509,33 +517,66 @@ func _build_rocky_arch_and_spires() -> void:
 	root.name = "RockyMountainLandmarks"
 	add_child(root)
 
-	var rock_red := _make_mat(Color(0.56, 0.27, 0.16), 0.92)
-	var rock_grey := _make_mat(Color(0.28, 0.27, 0.29), 0.92)
+	var rock_red := _make_mat(Color(0.58, 0.26, 0.15), 0.92)
+	var rock_grey := _make_mat(Color(0.28, 0.27, 0.29), 0.94)
 
-	# Giant Natural Stone Arch over the road at (0, -415)
-	var arch_pos := Vector3(0.0, get_terrain_height(0.0, -415.0), -415.0)
+	# Giant Sculpted Stone Arch spanning the highway at (0, -400)
+	var arch_pos := Vector3(0.0, get_terrain_height(0.0, -400.0), -400.0)
 	var arch := Node3D.new()
 	arch.position = arch_pos
 	root.add_child(arch)
 
-	for side: float in [-1.0, 1.0]:
-		_add_static_box(arch, Vector3(side * 15.0, 9.0, 0.0), Vector3(7.0, 20.0, 9.0), rock_red, 260.0)
-	_add_static_box(arch, Vector3(0.0, 19.5, 0.0), Vector3(34.0, 5.5, 8.5), rock_red, 280.0)
-	_add_static_box(arch, Vector3(-9.0, 16.0, 0.0), Vector3(9.0, 5.0, 7.5), rock_red, 260.0, Vector3(0, 0, -0.38))
-	_add_static_box(arch, Vector3(9.0, 16.0, 0.0), Vector3(9.0, 5.0, 7.5), rock_red, 260.0, Vector3(0, 0, 0.38))
+	var segs := 11
+	var arch_span := 20.0
+	var arch_h := 19.0
+	for i in range(segs):
+		var frac := float(i) / float(segs - 1)
+		var ang := lerp(PI, 0.0, frac)
+		var px := cos(ang) * arch_span
+		var py := sin(ang) * arch_h
+		var r_mesh := _make_sculpted_rock_mesh(200 + i, Vector3(4.8, 5.2, 5.5), 0.28, rock_red)
+		var sb := StaticBody3D.new()
+		sb.collision_layer = 1
+		sb.collision_mask = 0
+		sb.position = Vector3(px, py, 0.0)
+		var col := CollisionShape3D.new()
+		var sph := SphereShape3D.new()
+		sph.radius = 4.6
+		col.shape = sph
+		sb.add_child(col)
+		var mi := MeshInstance3D.new()
+		mi.mesh = r_mesh
+		mi.visibility_range_end = 360.0
+		sb.add_child(mi)
+		arch.add_child(sb)
 
-	# Jagged rock spires around Rocky Mountain Zone
+	# Sculpted jagged mountain spires
 	var spires := [
-		Vector2(-78, -485), Vector2(85, -490), Vector2(-135, -535),
-		Vector2(145, -525), Vector2(18, -565), Vector2(-42, -550),
-		Vector2(-215, -430), Vector2(215, -435), Vector2(-60, -290), Vector2(75, -280),
+		Vector2(-75, -470), Vector2(82, -475), Vector2(-130, -520),
+		Vector2(140, -510), Vector2(20, -550), Vector2(-42, -535),
+		Vector2(-205, -415), Vector2(205, -420), Vector2(-58, -275), Vector2(72, -265),
 	]
 	for i in range(spires.size()):
 		var sp: Vector2 = spires[i]
 		var h := get_terrain_height(sp.x, sp.y)
-		var tall := 26.0 + float(i % 4) * 11.0
+		var tall := 26.0 + float(i % 4) * 10.0
 		var col_mat := rock_grey if i % 2 == 0 else rock_red
-		_add_static_cone(root, Vector3(sp.x, h + tall * 0.42, sp.y), 6.5 + float(i % 3) * 2.5, tall, col_mat, 380.0)
+		var r_mesh := _make_sculpted_rock_mesh(300 + i, Vector3(11.0 + float(i % 3) * 3.0, tall * 0.65, 11.0), 0.34, col_mat)
+		var sb := StaticBody3D.new()
+		sb.collision_layer = 1
+		sb.collision_mask = 0
+		sb.position = Vector3(sp.x, h + tall * 0.35, sp.y)
+		var col := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = 10.0
+		cyl.height = tall
+		col.shape = cyl
+		sb.add_child(col)
+		var mi := MeshInstance3D.new()
+		mi.mesh = r_mesh
+		mi.visibility_range_end = 420.0
+		sb.add_child(mi)
+		root.add_child(sb)
 
 
 func _build_canyon_walls_and_bridge() -> void:
@@ -543,35 +584,40 @@ func _build_canyon_walls_and_bridge() -> void:
 	root.name = "CanyonLandmarks"
 	add_child(root)
 
-	var canyon_mat := _make_mat(Color(0.64, 0.29, 0.16), 0.90)
+	var canyon_mat := _make_mat(Color(0.62, 0.27, 0.15), 0.91)
 	var bridge_mat := _make_mat(Color(0.45, 0.42, 0.38), 0.85)
 
-	# Towering vertical canyon rock slabs framing the narrow passage at x=-400, z=40..250
+	# Sculpted tall canyon cliff formations flanking the gorge at x=-385
 	for i in range(10):
-		var z := 40.0 + float(i) * 24.0
-		var center_x := -400.0 - sin(z * 0.018) * 28.0
+		var z := 35.0 + float(i) * 23.0
+		var center_x := -385.0 - sin(z * 0.020) * 26.0
 		for side: float in [-1.0, 1.0]:
 			var wx := center_x + side * 26.0
 			var h := get_terrain_height(wx, z)
-			var wall_h := 36.0 + float((i + int(side > 0)) % 3) * 9.0
-			_add_static_box(
-				root,
-				Vector3(wx, h + wall_h * 0.45, z),
-				Vector3(14.0, wall_h, 22.0),
-				canyon_mat,
-				340.0,
-				Vector3(0.0, side * 0.08, 0.0)
-			)
+			var wall_h := 34.0 + float((i + int(side > 0)) % 3) * 8.0
+			var cliff_mesh := _make_sculpted_rock_mesh(400 + i * 2 + int(side > 0), Vector3(11.5, wall_h * 0.58, 15.0), 0.30, canyon_mat)
+			var sb := StaticBody3D.new()
+			sb.collision_layer = 1
+			sb.collision_mask = 0
+			sb.position = Vector3(wx, h + wall_h * 0.38, z)
+			var col := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(16.0, wall_h, 22.0)
+			col.shape = box
+			sb.add_child(col)
+			var mi := MeshInstance3D.new()
+			mi.mesh = cliff_mesh
+			mi.visibility_range_end = 360.0
+			sb.add_child(mi)
+			root.add_child(sb)
 
-	# Canyon Overpass Bridge spanning across the gorge at (-395, 145)
-	var deck_y := get_terrain_height(-360.0, 145.0) + 4.5
-	_add_static_box(root, Vector3(-400.0, deck_y, 145.0), Vector3(76.0, 1.4, 13.0), bridge_mat, 360.0)
-	# Approach ramps on both ends of bridge
-	_add_static_box(root, Vector3(-452.0, deck_y - 2.2, 145.0), Vector3(32.0, 1.4, 13.0), bridge_mat, 320.0, Vector3(0, 0, 0.15))
-	_add_static_box(root, Vector3(-348.0, deck_y - 2.2, 145.0), Vector3(32.0, 1.4, 13.0), bridge_mat, 320.0, Vector3(0, 0, -0.15))
-	# Guardrails
-	_add_static_box(root, Vector3(-400.0, deck_y + 1.2, 138.8), Vector3(76.0, 1.2, 0.6), bridge_mat, 260.0)
-	_add_static_box(root, Vector3(-400.0, deck_y + 1.2, 151.2), Vector3(76.0, 1.2, 0.6), bridge_mat, 260.0)
+	# Canyon Overpass Bridge spanning the gorge at (-385, 140)
+	var deck_y := get_terrain_height(-345.0, 140.0) + 4.5
+	_add_static_box(root, Vector3(-385.0, deck_y, 140.0), Vector3(76.0, 1.4, 13.0), bridge_mat, 360.0)
+	_add_static_box(root, Vector3(-437.0, deck_y - 2.2, 140.0), Vector3(32.0, 1.4, 13.0), bridge_mat, 320.0, Vector3(0, 0, 0.15))
+	_add_static_box(root, Vector3(-333.0, deck_y - 2.2, 140.0), Vector3(32.0, 1.4, 13.0), bridge_mat, 320.0, Vector3(0, 0, -0.15))
+	_add_static_box(root, Vector3(-385.0, deck_y + 1.2, 133.8), Vector3(76.0, 1.2, 0.6), bridge_mat, 260.0)
+	_add_static_box(root, Vector3(-385.0, deck_y + 1.2, 146.2), Vector3(76.0, 1.2, 0.6), bridge_mat, 260.0)
 
 
 func _build_moon_boulders_and_sky_moon() -> void:
@@ -579,19 +625,14 @@ func _build_moon_boulders_and_sky_moon() -> void:
 	root.name = "MoonCraterLandmarks"
 	add_child(root)
 
-	var rock_mat := _make_mat(Color(0.40, 0.42, 0.46), 0.94)
-	var boulder_mesh := SphereMesh.new()
-	boulder_mesh.radius = 2.6
-	boulder_mesh.height = 4.0
-	boulder_mesh.radial_segments = 8
-	boulder_mesh.rings = 5
-	boulder_mesh.material = rock_mat
+	var rock_mat := _make_mat(Color(0.38, 0.40, 0.44), 0.94)
+	var boulder_mesh := _make_sculpted_rock_mesh(55, Vector3(2.8, 2.0, 2.6), 0.32, rock_mat)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4401
-	for i in range(28):
-		var bx := rng.randf_range(235.0, 565.0)
-		var bz := rng.randf_range(-495.0, -175.0)
+	for i in range(30):
+		var bx := rng.randf_range(225.0, 550.0)
+		var bz := rng.randf_range(-480.0, -165.0)
 		if _road_weight(bx, bz) > 0.25:
 			continue
 		var by := get_terrain_height(bx, bz)
@@ -599,7 +640,8 @@ func _build_moon_boulders_and_sky_moon() -> void:
 		var sb := StaticBody3D.new()
 		sb.collision_layer = 1
 		sb.collision_mask = 0
-		sb.position = Vector3(bx, by + sc * 1.1, bz)
+		sb.position = Vector3(bx, by + sc * 0.9, bz)
+		sb.rotation.y = rng.randf() * TAU
 		var col := CollisionShape3D.new()
 		var sph := SphereShape3D.new()
 		sph.radius = 2.2 * sc
@@ -607,19 +649,18 @@ func _build_moon_boulders_and_sky_moon() -> void:
 		sb.add_child(col)
 		var mi := MeshInstance3D.new()
 		mi.mesh = boulder_mesh
-		mi.scale = Vector3(sc, sc * 0.78, sc * 1.1)
+		mi.scale = Vector3(sc, sc, sc)
 		mi.visibility_range_end = 260.0
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		sb.add_child(mi)
 		root.add_child(sb)
 
-	# Giant scenic Moon hanging over the NE horizon (just like the concept art!)
 	var moon_mat := StandardMaterial3D.new()
-	moon_mat.albedo_color = Color(0.78, 0.80, 0.85)
+	moon_mat.albedo_color = Color(0.80, 0.82, 0.86)
 	moon_mat.roughness = 0.95
 	moon_mat.emission_enabled = true
-	moon_mat.emission = Color(0.72, 0.76, 0.86)
-	moon_mat.emission_energy_multiplier = 0.55
+	moon_mat.emission = Color(0.74, 0.78, 0.88)
+	moon_mat.emission_energy_multiplier = 0.6
 	var moon_s := SphereMesh.new()
 	moon_s.radius = 95.0
 	moon_s.height = 190.0
@@ -630,34 +671,144 @@ func _build_moon_boulders_and_sky_moon() -> void:
 	_moon_mesh = MeshInstance3D.new()
 	_moon_mesh.name = "SkyMoon"
 	_moon_mesh.mesh = moon_s
-	_moon_mesh.position = Vector3(680.0, 260.0, -680.0)
+	_moon_mesh.position = Vector3(640.0, 260.0, -640.0)
 	_moon_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(_moon_mesh)
+
+
+func _build_desert_props_and_flora() -> void:
+	var root := Node3D.new()
+	root.name = "DesertProps"
+	add_child(root)
+
+	var cactus_mat := _make_mat(Color(0.20, 0.44, 0.18), 0.85)
+	var shrub_mat := _make_mat(Color(0.38, 0.36, 0.20), 0.95)
+	var desert_rock_mat := _make_mat(Color(0.56, 0.33, 0.20), 0.92)
+	var post_mat := _make_mat(Color(0.78, 0.66, 0.40), 0.85)
+
+	var rock_mesh_a := _make_sculpted_rock_mesh(12, Vector3(2.2, 1.4, 2.0), 0.35, desert_rock_mat)
+	var rock_mesh_b := _make_sculpted_rock_mesh(88, Vector3(1.5, 1.0, 1.6), 0.38, desert_rock_mat)
+
+	var trunk_m := CylinderMesh.new()
+	trunk_m.top_radius = 0.26
+	trunk_m.bottom_radius = 0.32
+	trunk_m.height = 3.8
+	trunk_m.radial_segments = 8
+	trunk_m.material = cactus_mat
+
+	var arm_m := CylinderMesh.new()
+	arm_m.top_radius = 0.18
+	arm_m.bottom_radius = 0.20
+	arm_m.height = 1.4
+	arm_m.radial_segments = 7
+	arm_m.material = cactus_mat
+
+	var shrub_m := SphereMesh.new()
+	shrub_m.radius = 0.95
+	shrub_m.height = 1.1
+	shrub_m.radial_segments = 7
+	shrub_m.rings = 4
+	shrub_m.material = shrub_mat
+
+	var post_m := BoxMesh.new()
+	post_m.size = Vector3(0.22, 1.25, 0.22)
+	post_m.material = post_mat
+
+	# Scatter cacti, shrubs & desert boulders near roads and across desert expanse
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2026
+	for i in range(135):
+		var px := rng.randf_range(-580.0, 580.0)
+		var pz := rng.randf_range(-580.0, 580.0)
+		# Keep off roads and out of Moon Crater Valley & Cave interior
+		if _road_weight(px, pz) > 0.12 or _moon_weight(px, pz) > 0.35:
+			continue
+		if Vector2(px, pz).distance_to(Vector2(370.0, 315.0)) < 110.0:
+			continue
+		var py := get_terrain_height(px, pz)
+		var roll := rng.randf()
+		if roll < 0.35:
+			# Saguaro cactus (visual + lightweight trunk collider)
+			var c := Node3D.new()
+			c.position = Vector3(px, py, pz)
+			c.rotation.y = rng.randf() * TAU
+			var tr := MeshInstance3D.new()
+			tr.mesh = trunk_m
+			tr.position = Vector3(0, 1.9, 0)
+			tr.visibility_range_end = 190.0
+			c.add_child(tr)
+			var a1 := MeshInstance3D.new()
+			a1.mesh = arm_m
+			a1.position = Vector3(0.55, 2.3, 0)
+			a1.rotation.z = -0.55
+			a1.visibility_range_end = 170.0
+			a1.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			c.add_child(a1)
+			var a2 := MeshInstance3D.new()
+			a2.mesh = arm_m
+			a2.position = Vector3(-0.52, 1.9, 0)
+			a2.rotation.z = 0.62
+			a2.visibility_range_end = 170.0
+			a2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			c.add_child(a2)
+			root.add_child(c)
+		elif roll < 0.68:
+			var sh := MeshInstance3D.new()
+			sh.mesh = shrub_m
+			var sc := rng.randf_range(0.7, 1.45)
+			sh.position = Vector3(px, py + sc * 0.4, pz)
+			sh.scale = Vector3(sc, sc * 0.75, sc)
+			sh.visibility_range_end = 150.0
+			sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(sh)
+		else:
+			var sb := StaticBody3D.new()
+			sb.collision_layer = 1
+			sb.collision_mask = 0
+			var sc := rng.randf_range(0.6, 1.8)
+			sb.position = Vector3(px, py + sc * 0.55, pz)
+			sb.rotation.y = rng.randf() * TAU
+			var col := CollisionShape3D.new()
+			var sph := SphereShape3D.new()
+			sph.radius = 1.4 * sc
+			col.shape = sph
+			sb.add_child(col)
+			var mi := MeshInstance3D.new()
+			mi.mesh = rock_mesh_a if i % 2 == 0 else rock_mesh_b
+			mi.scale = Vector3(sc, sc, sc)
+			mi.visibility_range_end = 210.0
+			sb.add_child(mi)
+			root.add_child(sb)
+
+	# Roadside wooden guide posts along main central avenue so road looks alive
+	for z: float in [-320.0, -240.0, -160.0, -80.0, 0.0, 70.0]:
+		for side: float in [-10.5, 10.5]:
+			var hy := get_terrain_height(side, z)
+			var pm := MeshInstance3D.new()
+			pm.mesh = post_m
+			pm.position = Vector3(side, hy + 0.6, z)
+			pm.visibility_range_end = 170.0
+			root.add_child(pm)
 
 
 func _build_abandoned_base() -> void:
 	var base := Node3D.new()
 	base.name = "AbandonedResearchStation"
-	var y := get_terrain_height(260.0, 40.0)
-	base.position = Vector3(260.0, y, 40.0)
+	var y := get_terrain_height(250.0, 35.0)
+	base.position = Vector3(250.0, y, 35.0)
 	add_child(base)
 
 	var concrete := _make_mat(Color(0.46, 0.44, 0.40), 0.9)
 	var rust := _make_mat(Color(0.48, 0.27, 0.16), 0.75, 0.35)
 	var dish_mat := _make_mat(Color(0.76, 0.74, 0.70), 0.55, 0.3)
 
-	# Concrete compound slab
 	_add_static_box(base, Vector3(0.0, 0.1, 0.0), Vector3(58.0, 0.4, 58.0), concrete, 280.0)
-	# Main research bunker building
 	_add_static_box(base, Vector3(-12.0, 4.2, -10.0), Vector3(16.0, 8.0, 12.0), concrete, 280.0)
-	# Industrial shed + cargo containers
 	_add_static_box(base, Vector3(15.0, 2.6, 12.0), Vector3(10.0, 5.0, 14.0), rust, 260.0)
 	_add_static_box(base, Vector3(-16.0, 1.8, 14.0), Vector3(6.5, 3.2, 3.0), rust, 240.0)
-	# Fuel silos
 	_add_static_cone(base, Vector3(16.0, 4.5, -14.0), 3.0, 9.0, rust, 250.0)
 	_add_static_cone(base, Vector3(22.0, 4.0, -14.0), 2.8, 8.0, concrete, 250.0)
 
-	# Giant Radar Dish Tower
 	_add_static_box(base, Vector3(2.0, 7.0, -14.0), Vector3(5.0, 14.0, 5.0), concrete, 320.0)
 	var dish := MeshInstance3D.new()
 	var dm := CylinderMesh.new()
@@ -701,11 +852,9 @@ func _build_underground_cave() -> void:
 	crystal_mesh.radial_segments = 5
 	crystal_mesh.material = crystal_mat
 
-	# Build continuous curved rock tunnel ribs & mountain shell over the carved corridor:
-	# Segment 1: (255, 375) -> (385, 335), Segment 2: (385, 335) -> (435, 195)
 	var tunnel_segs := [
-		[Vector2(275.0, 370.0), Vector2(385.0, 335.0), 7],
-		[Vector2(385.0, 335.0), Vector2(432.0, 215.0), 7],
+		[Vector2(265.0, 360.0), Vector2(370.0, 325.0), 7],
+		[Vector2(370.0, 325.0), Vector2(418.0, 205.0), 7],
 	]
 	for seg in tunnel_segs:
 		var a: Vector2 = seg[0]
@@ -716,13 +865,11 @@ func _build_underground_cave() -> void:
 		for i in range(count):
 			var t := float(i) / float(maxi(count - 1, 1))
 			var pt := a.lerp(b, t)
-			var floor_y := -9.0
 			var rib := Node3D.new()
-			rib.position = Vector3(pt.x, floor_y, pt.y)
+			rib.position = Vector3(pt.x, -9.0, pt.y)
 			rib.rotation.y = yaw
 			cave.add_child(rib)
 
-			# Left & right rock walls + vaulted roof + exterior mountain cap
 			_add_static_box(rib, Vector3(-13.5, 6.5, 0.0), Vector3(6.5, 14.0, 26.0), cave_rock, 280.0)
 			_add_static_box(rib, Vector3(13.5, 6.5, 0.0), Vector3(6.5, 14.0, 26.0), cave_rock, 280.0)
 			_add_static_box(rib, Vector3(0.0, 14.0, 0.0), Vector3(34.0, 6.0, 26.0), cave_rock, 320.0)
@@ -737,8 +884,7 @@ func _build_underground_cave() -> void:
 					crys.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					rib.add_child(crys)
 
-	# Glowing cyan crystal lights inside the cavern
-	for lp: Vector3 in [Vector3(325.0, -2.0, 355.0), Vector3(385.0, -1.5, 335.0), Vector3(412.0, -2.0, 270.0)]:
+	for lp: Vector3 in [Vector3(315.0, -2.0, 345.0), Vector3(370.0, -1.5, 325.0), Vector3(398.0, -2.0, 260.0)]:
 		var ol := OmniLight3D.new()
 		ol.position = lp
 		ol.light_color = Color(0.18, 0.85, 1.0)
@@ -761,18 +907,15 @@ func _build_offroad_racing_zone() -> void:
 	cp_mat.emission = Color(0.12, 0.92, 0.62)
 	cp_mat.emission_energy_multiplier = 1.6
 
-	# Start/Finish Gantry at (0, 140)
-	var sy := get_terrain_height(0.0, 140.0)
-	_add_static_box(root, Vector3(-11.0, sy + 4.5, 140.0), Vector3(1.4, 9.0, 1.4), gantry_mat, 240.0)
-	_add_static_box(root, Vector3(11.0, sy + 4.5, 140.0), Vector3(1.4, 9.0, 1.4), gantry_mat, 240.0)
-	_add_static_box(root, Vector3(0.0, sy + 8.6, 140.0), Vector3(23.5, 1.6, 1.8), gantry_mat, 240.0)
+	var sy := get_terrain_height(0.0, 130.0)
+	_add_static_box(root, Vector3(-11.0, sy + 4.5, 130.0), Vector3(1.4, 9.0, 1.4), gantry_mat, 240.0)
+	_add_static_box(root, Vector3(11.0, sy + 4.5, 130.0), Vector3(1.4, 9.0, 1.4), gantry_mat, 240.0)
+	_add_static_box(root, Vector3(0.0, sy + 8.6, 130.0), Vector3(23.5, 1.6, 1.8), gantry_mat, 240.0)
 
-	# Rally jump ramp near (-70, 365)
-	var jh := get_terrain_height(-70.0, 365.0)
+	var jh := get_terrain_height(-68.0, 350.0)
 	var jump_mat := _make_mat(Color(0.88, 0.48, 0.14), 0.72)
-	_add_static_box(root, Vector3(-70.0, jh + 1.0, 365.0), Vector3(11.0, 0.6, 10.0), jump_mat, 220.0, Vector3(-0.24, 0.0, 0.0))
+	_add_static_box(root, Vector3(-68.0, jh + 1.0, 350.0), Vector3(11.0, 0.6, 10.0), jump_mat, 220.0, Vector3(-0.24, 0.0, 0.0))
 
-	# Glowing checkpoint rings
 	var ring := CylinderMesh.new()
 	ring.top_radius = 9.0
 	ring.bottom_radius = 9.0
@@ -818,10 +961,6 @@ func _check_rally_checkpoints(ppos: Vector3) -> void:
 		for i in range(_cp_markers.size()):
 			_cp_markers[i].visible = (i == _race_next_cp)
 
-
-# ----------------------------------------------------------------------------
-# Tire Track MultiMesh & Sandstorm Particles
-# ----------------------------------------------------------------------------
 
 func _build_tire_tracks() -> void:
 	_track_mm = MultiMesh.new()
@@ -882,24 +1021,20 @@ func _build_sandstorm_particles() -> void:
 	add_child(_sand_particles)
 
 
-# ----------------------------------------------------------------------------
-# Zone Detection & Helpers
-# ----------------------------------------------------------------------------
-
 func _detect_zone(p: Vector2) -> String:
-	if p.distance_to(Vector2(385.0, 325.0)) < 110.0:
+	if p.distance_to(Vector2(370.0, 315.0)) < 105.0:
 		return "ZONE 6: UNDERGROUND CAVE"
-	if p.distance_to(Vector2(260.0, 40.0)) < 95.0:
+	if p.distance_to(Vector2(250.0, 35.0)) < 95.0:
 		return "ZONE 7: ABANDONED STATION"
 	if _moon_weight(p.x, p.y) > 0.35:
 		return "ZONE 4: MOON CRATER VALLEY"
-	if p.distance_to(Vector2(-400.0, 145.0)) < 130.0:
+	if p.distance_to(Vector2(-385.0, 140.0)) < 130.0:
 		return "ZONE 3: GIANT CANYON WALLS"
-	if _zone_falloff(p, Vector2(0.0, -470.0), 60.0, 230.0) > 0.25:
+	if _zone_falloff(p, Vector2(0.0, -470.0), 60.0, 225.0) > 0.25:
 		return "ZONE 2: ROCKY MOUNTAINS"
-	if _zone_falloff(p, Vector2(-380.0, -340.0), 80.0, 290.0) > 0.25:
+	if _zone_falloff(p, Vector2(-360.0, -320.0), 80.0, 285.0) > 0.25:
 		return "ZONE 1: ENDLESS SAND DUNES"
-	if p.distance_to(Vector2(-60.0, 270.0)) < 175.0:
+	if p.distance_to(Vector2(-55.0, 260.0)) < 170.0:
 		return "ZONE 5: OFF-ROAD RACING"
 	return "DESERT EXPANSE"
 

@@ -66,12 +66,14 @@ func _ready() -> void:
 
 	hud.garage_requested.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/garage.tscn"))
 	hud.main_menu_requested.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/main_menu.tscn"))
+	hud.restart_from_start_pressed.connect(_restart_from_start)
 
 	car.respawned.connect(camera_rig.snap)
 	car.drift_banked.connect(_on_drift_banked)
 	car.jump_landed.connect(_on_jump_landed)
 	car.damage_changed.connect(hud.set_health)
 	car.fuel_changed.connect(hud.set_fuel)
+	car.vehicle_destroyed.connect(_on_vehicle_destroyed)
 
 	desert_world.zone_changed.connect(hud.set_zone_name)
 	desert_world.storm_state_changed.connect(func(active: bool, _int: float) -> void:
@@ -222,4 +224,20 @@ func _on_reset_pressed() -> void:
 
 func _reset_car() -> void:
 	car.recover_nearest_road()
+	camera_rig.snap()
+
+
+func _on_vehicle_destroyed() -> void:
+	camera_rig.add_shake(1.4)
+	hud.show_destroyed("Destroyed by air strike! Restarting from start...")
+	await get_tree().create_timer(3.2).timeout
+	if is_inside_tree() and car.is_destroyed:
+		_restart_from_start()
+
+
+func _restart_from_start() -> void:
+	hud.hide_destroyed()
+	aircraft_mgr.clear_encounter()
+	car.set_engine_running(true)
+	car.reset_to(_spawn_transform)
 	camera_rig.snap()

@@ -216,16 +216,17 @@ func _on_aircraft_attack(ac: AircraftEntity, car_pos: Vector3, is_bomb_run: bool
 
 	var count := 3 if is_bomb_run else 1
 	var car_vel := car.linear_velocity
-	var lead := Vector3(car_vel.x, 0.0, car_vel.z) * 0.55
+	var lead := Vector3(car_vel.x, 0.0, car_vel.z) * 0.72
 
 	for i in range(count):
-		# Offset around the vehicle so direct unavoidable hits never happen
+		# First bomb targets near predicted road ahead (dodgeable in 1.55s);
+		# subsequent bombs carpet-scatter along the line of flight.
 		var ang := randf() * TAU
-		var offset_r := randf_range(9.5, 21.0) if i == 0 else randf_range(12.0, 26.0)
-		var tx := clampf(car_pos.x + lead.x + cos(ang) * offset_r + float(i) * 11.0, -720.0, 720.0)
-		var tz := clampf(car_pos.z + lead.z + sin(ang) * offset_r, -720.0, 720.0)
+		var offset_r := randf_range(4.5, 11.5) if i == 0 else randf_range(10.0, 22.0)
+		var tx := clampf(car_pos.x + lead.x + cos(ang) * offset_r + float(i) * 12.0, -690.0, 690.0)
+		var tz := clampf(car_pos.z + lead.z + sin(ang) * offset_r, -690.0, 690.0)
 		var ty := desert_world.get_terrain_height(tx, tz)
-		_spawn_projectile(ac.global_position + Vector3(0, -2, 0), Vector3(tx, ty, tz), 1.35 + float(i) * 0.28)
+		_spawn_projectile(ac.global_position + Vector3(0, -2, 0), Vector3(tx, ty, tz), 1.55 + float(i) * 0.28)
 
 
 func _spawn_projectile(start_pos: Vector3, target_pos: Vector3, travel_time: float) -> void:
@@ -376,10 +377,27 @@ func _detonate(pos: Vector3) -> void:
 		if dist < 85.0 and camera_rig != null:
 			camera_rig.add_shake(lerpf(1.25, 0.15, dist / 85.0))
 
-		if dist < 16.5 and car.current_surface != "cave":
-			var falloff := 1.0 - (dist / 16.5)
-			var push_dir := (car.global_position - pos + Vector3(0, 1.8, 0)).normalized()
-			car.apply_blast_damage(falloff * 18.0, pos, push_dir * (car.mass * 4.5 * falloff))
+		if dist < 17.5 and car.current_surface != "cave":
+			var push_dir := (car.global_position - pos + Vector3(0, 2.2, 0)).normalized()
+			var dmg := 100.0 if dist < 8.5 else lerpf(75.0, 20.0, (dist - 8.5) / 9.0)
+			var impulse_str := 8.5 if dist < 8.5 else 5.0
+			car.apply_blast_damage(dmg, pos, push_dir * (car.mass * impulse_str))
+
+
+func clear_encounter() -> void:
+	active = false
+	escape_progress = 0.0
+	_cooldown_timer = first_encounter_delay
+	for ac in _aircraft:
+		if is_instance_valid(ac):
+			ac.queue_free()
+	_aircraft.clear()
+	for p in _projectiles:
+		if is_instance_valid(p["node"]):
+			(p["node"] as Node).queue_free()
+		if is_instance_valid(p["ring"]):
+			(p["ring"] as Node).queue_free()
+	_projectiles.clear()
 
 
 func _update_explosions(delta: float) -> void:

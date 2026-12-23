@@ -19,6 +19,7 @@ signal gear_mode_selected(mode: String)
 signal manual_shift_pressed(delta_gear: int)
 signal garage_requested
 signal main_menu_requested
+signal restart_from_start_pressed
 
 const HudWidgets := preload("res://scripts/hud_widgets.gd")
 
@@ -80,6 +81,8 @@ var _popup_timer := 0.0
 var _paused := false
 var _pause_overlay: Control
 var _settings_panel: SettingsPanel
+var _destroyed_overlay: Control
+var _destroyed_sub: Label
 
 
 func _ready() -> void:
@@ -87,6 +90,7 @@ func _ready() -> void:
 	_build_widgets()
 	_build_gear_selector()
 	_build_pause_menu()
+	_build_destroyed_overlay()
 
 	var hp_base := health_bar.get_theme_stylebox("fill")
 	if hp_base is StyleBoxFlat:
@@ -308,6 +312,61 @@ func _build_pause_menu() -> void:
 	_settings_panel.visible = false
 	_settings_panel.closed.connect(func() -> void: card.visible = true)
 	center.add_child(_settings_panel)
+
+
+func _build_destroyed_overlay() -> void:
+	_destroyed_overlay = ColorRect.new()
+	_destroyed_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	(_destroyed_overlay as ColorRect).color = Color(0.18, 0.02, 0.02, 0.62)
+	_destroyed_overlay.visible = false
+	$Root.add_child(_destroyed_overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_destroyed_overlay.add_child(center)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 18)
+	center.add_child(vbox)
+
+	var title := Label.new()
+	title.text = "VEHICLE DESTROYED!"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_color", Color(1.0, 0.28, 0.20, 1.0))
+	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+	title.add_theme_constants/outline_size = 12
+	title.add_theme_font_size_override("font_size", 64)
+	vbox.add_child(title)
+
+	_destroyed_sub = Label.new()
+	_destroyed_sub.text = "Direct bomb hit! Restarting from start..."
+	_destroyed_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_destroyed_sub.add_theme_color_override("font_color", Color(1.0, 0.94, 0.88, 1.0))
+	_destroyed_sub.add_theme_font_size_override("font_size", 28)
+	vbox.add_child(_destroyed_sub)
+
+	var btn := Button.new()
+	btn.text = "RESTART FROM START"
+	btn.custom_minimum_size = Vector2(320, 68)
+	btn.add_theme_font_size_override("font_size", 26)
+	btn.pressed.connect(func() -> void:
+		hide_destroyed()
+		restart_from_start_pressed.emit()
+	)
+	vbox.add_child(btn)
+
+
+func show_destroyed(msg: String = "Hit by military air strike! Restarting...") -> void:
+	if _destroyed_sub != null:
+		_destroyed_sub.text = msg
+	if _destroyed_overlay != null:
+		_destroyed_overlay.visible = true
+	release_all()
+
+
+func hide_destroyed() -> void:
+	if _destroyed_overlay != null:
+		_destroyed_overlay.visible = false
 
 
 func _add_menu_btn(parent: VBoxContainer, text: String, cb: Callable) -> void:
