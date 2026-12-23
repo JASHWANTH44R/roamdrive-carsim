@@ -33,6 +33,7 @@ signal main_menu_requested
 
 @onready var total_score_label: Label = $Root/DriftCluster/TotalScoreLabel
 @onready var zone_badge: Label = $Root/DriftCluster/ZoneBadge
+@onready var storm_badge: Label = $Root/DriftCluster/StormBadge
 @onready var active_drift_box: Control = $Root/DriftCluster/ActiveDriftBox
 @onready var active_points_label: Label = $Root/DriftCluster/ActiveDriftBox/PointsLabel
 @onready var combo_label: Label = $Root/DriftCluster/ActiveDriftBox/ComboLabel
@@ -114,7 +115,8 @@ func _ready() -> void:
 
 	active_drift_box.visible = false
 	popup_label.visible = false
-	zone_badge.visible = false
+	zone_badge.visible = true
+	storm_badge.visible = false
 
 	_build_pause_menu()
 	SaveManager.settings_changed.connect(_apply_control_mode_visibility)
@@ -297,10 +299,9 @@ func set_drift_status(
 	combo: int,
 	grace_ratio: float,
 	is_active: bool,
-	in_zone: bool = false
+	_in_zone: bool = false
 ) -> void:
 	total_score_label.text = "DRIFT SCORE: %d" % total_score
-	zone_badge.visible = in_zone
 	var show_active := is_active or active_points >= 5.0
 	active_drift_box.visible = show_active
 	if show_active:
@@ -320,6 +321,22 @@ func set_drift_status(
 			combo_label.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0, 1.0))
 	else:
 		_last_combo = 1
+
+
+func set_zone_name(zone_name: String) -> void:
+	zone_badge.text = zone_name
+
+
+func set_storm_active(active: bool) -> void:
+	storm_badge.visible = active
+
+
+func show_race_toast(msg: String, col: Color = Color(0.32, 0.96, 0.58, 1.0)) -> void:
+	popup_label.visible = true
+	popup_label.modulate.a = 1.0
+	_popup_timer = 2.2
+	popup_label.text = msg
+	popup_label.add_theme_color_override("font_color", col)
 
 
 func show_drift_banked(points: int, combo: int, is_new_best: bool, coins_earned: int = 0) -> void:

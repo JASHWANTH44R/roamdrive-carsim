@@ -1,31 +1,33 @@
 extends Node3D
-## Stages 1–6 Open-World main scene controller.
-## Wires HUD touch controls, CameraRig, DayNightCycle, WorldBuilder,
-## SaveManager (selected vehicle/customization/upgrades/coins/settings),
-## and Pause/Garage/Menu transitions.
+## EXTREME DESERT ADVENTURE — Open World Scene Controller.
+## Replaces the old city map with a single continuous 1536m x 1536m desert
+## featuring all 7 interconnected zones, sandstorms, tire tracks, and rally circuit.
 
 @onready var car: SimCar = $Car
 @onready var camera_rig: CameraRig = $CameraRig
 @onready var hud: DriveHud = $HUD
 @onready var sun: DirectionalLight3D = $Sun
 @onready var day_night: DayNightCycle = $DayNightCycle
-@onready var world_builder: WorldBuilder = $WorldBuilder
+@onready var desert_world: DesertWorld = $DesertWorld
 
 var _spawn_transform := Transform3D.IDENTITY
 var _minimap_timer := 0.0
 
 
 func _ready() -> void:
-	_spawn_transform = car.global_transform
+	# 1. Build continuous 7-zone desert world first so spawn terrain height is known.
+	desert_world.build_world()
+	_spawn_transform = desert_world.get_spawn_transform()
+	car.desert_world = desert_world
+	car.reset_to(_spawn_transform)
+	car._spawn_transform = _spawn_transform
+	camera_rig.snap()
 
-	# Apply selected vehicle, paint, wheels, body kit, and physics upgrades.
+	# 2. Apply selected R8 trim, paint, wheels, and physics upgrades.
 	var cfg := SaveManager.get_vehicle_config(SaveManager.selected_vehicle_id)
 	car.apply_vehicle_config(cfg)
 
-	# Build open world, drift zone, crash arena, and AI traffic loop.
-	world_builder.build_world()
-
-	# Wire signals.
+	# 3. Wire UI & world signals.
 	hud.camera_switch_pressed.connect(_on_camera_switch_pressed)
 	hud.reset_pressed.connect(_on_reset_pressed)
 	hud.garage_requested.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/garage.tscn"))
@@ -36,6 +38,18 @@ func _ready() -> void:
 	car.jump_landed.connect(_on_jump_landed)
 	car.damage_changed.connect(hud.set_health)
 
+	desert_world.zone_changed.connect(hud.set_zone_name)
+	desert_world.storm_state_changed.connect(func(active: bool, _int: float) -> void:
+		hud.set_storm_active(active)
+	)
+	desert_world.race_started.connect(func() -> void:
+		hud.show_race_toast("RALLY STARTED! HIT CHECKPOINTS")
+	)
+	desert_world.race_checkpoint_hit.connect(func(cur: int, tot: int) -> void:
+		hud.show_race_toast("CHECKPOINT %d / %d" % [cur, tot])
+	)
+	desert_world.race_finished.connect(_on_race_finished)
+
 	camera_rig.mode_changed.connect(hud.set_camera_mode)
 	day_night.night_mode_changed.connect(_on_night_mode_changed)
 	SaveManager.coins_changed.connect(hud.set_coins)
@@ -44,8 +58,8 @@ func _ready() -> void:
 	hud.set_camera_mode(camera_rig.get_mode_name())
 	hud.set_coins(SaveManager.coins)
 	hud.set_health(car.health)
+	hud.set_zone_name(desert_world.current_zone)
 	_apply_quality_settings()
-	_build_runway_marks()
 
 
 func _exit_tree() -> void:
@@ -80,21 +94,22 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	desert_world.update_environment(delta, car)
+	day_night.set_storm_intensity(desert_world.storm_intensity)
+
 	hud.set_telemetry(car.get_speed_kmh(), car.get_gear_label(), car.get_rpm_normalized())
 	hud.set_drift_status(
 		car.total_drift_score,
 		car.current_drift_points,
 		car.drift_combo,
 		car.drift_grace_ratio,
-		car.is_drifting,
-		car.in_drift_zone
+		car.is_drifting
 	)
 
-	# Update 2D minimap at ~20 Hz to save mobile CPU.
 	_minimap_timer += delta
 	if _minimap_timer >= 0.05:
 		_minimap_timer = 0.0
-		hud.update_minimap(car.global_position, car.global_transform.basis.z, world_builder.get_traffic_positions())
+		hud.update_minimap(car.global_position, car.global_transform.basis.z)
 
 
 func _on_drift_banked(points: int, combo: int, is_new_best: bool) -> void:
@@ -111,8 +126,15 @@ func _on_jump_landed(distance_m: float, is_new_best: bool) -> void:
 	hud.show_jump_toast(distance_m, earned, is_new_best)
 
 
+func _on_race_finished(lap_sec: float, is_best: bool) -> void:
+	var reward := 120 if is_best else 80
+	SaveManager.add_coins(reward)
+	var tag := " NEW RECORD!" if is_best else ""
+	hud.show_race_toast("LAP %.1fs!%s (+%dc)" % [lap_sec, tag, reward], Color(1.0, 0.88, 0.24, 1.0))
+
+
 func _on_night_mode_changed(is_night: bool) -> void:
-	world_builder.set_night_mode(is_night)
+	desert_world.set_night_mode(is_night)
 	car.set_night_lights(is_night)
 
 
@@ -120,16 +142,16 @@ func _apply_quality_settings() -> void:
 	var q := SaveManager.graphics_quality
 	if sun != null:
 		match q:
-			0: # Low: no dynamic shadows for oldest Android devices
+			0:
 				sun.shadow_enabled = false
-			1: # Medium: single-split fast shadows
+			1:
 				sun.shadow_enabled = true
 				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-				sun.directional_shadow_max_distance = 75.0
-			2: # High: crisp 2-split shadows
+				sun.directional_shadow_max_distance = 90.0
+			2:
 				sun.shadow_enabled = true
 				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-				sun.directional_shadow_max_distance = 135.0
+				sun.directional_shadow_max_distance = 160.0
 	if car.smoke_rl != null and car.smoke_rr != null:
 		var amt := 14 if q == 0 else (24 if q == 1 else 32)
 		car.smoke_rl.amount = amt
@@ -147,36 +169,3 @@ func _on_reset_pressed() -> void:
 func _reset_car() -> void:
 	car.reset_to(_spawn_transform)
 	camera_rig.snap()
-
-
-func _build_runway_marks() -> void:
-	var marks := Node3D.new()
-	marks.name = "RunwayMarks"
-	add_child(marks)
-
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = Color(0.93, 0.93, 0.88)
-	paint.roughness = 0.9
-
-	var dash_mesh := BoxMesh.new()
-	dash_mesh.size = Vector3(0.3, 0.02, 3.8)
-	dash_mesh.material = paint
-
-	var z := -10.0
-	while z > -146.0:
-		var dash := MeshInstance3D.new()
-		dash.mesh = dash_mesh
-		dash.position = Vector3(0.0, 0.05, z)
-		dash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		marks.add_child(dash)
-		z -= 12.0
-
-	var edge_mesh := BoxMesh.new()
-	edge_mesh.size = Vector3(0.22, 0.02, 148.0)
-	edge_mesh.material = paint
-	for side in [-1.0, 1.0]:
-		var edge := MeshInstance3D.new()
-		edge.mesh = edge_mesh
-		edge.position = Vector3(side * 6.5, 0.05, -74.0)
-		edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		marks.add_child(edge)

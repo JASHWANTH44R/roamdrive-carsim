@@ -1,30 +1,28 @@
 extends Control
 class_name Minimap
-## Pure 2D _draw() minimap for Android 60 FPS (zero extra SubViewport camera pass).
-## Shows the road loop, cross streets, stunt jumps, drift zone, crash arena,
-## nearby AI traffic dots, and the rotating player car arrow.
+## Pure-2D _draw() minimap for the 1536m x 1536m Extreme Desert Adventure Map.
+## Displays all 7 interconnected zones, main winding route, off-road rally loop,
+## and rotating player arrow.
 
-@export var world_half_size := 210.0
+@export var world_half_size := 768.0
 
 var player_pos := Vector3.ZERO
 var player_yaw := 0.0
-var traffic_positions: Array[Vector3] = []
 
-const DRIFT_ZONE_POS := Vector2(88.0, -78.0)
-const DRIFT_ZONE_R := 28.0
-const CRASH_ARENA_RECT := Rect2(-128.0, 48.0, 56.0, 56.0)
-const JUMP_POINTS := [
-	Vector2(0.0, -42.0),
-	Vector2(0.0, -135.0),
-	Vector2(32.0, -20.0),
-	Vector2(-30.0, -78.5),
+const ZONE_PINS := [
+	{"pos": Vector2(-380.0, -340.0), "col": Color(0.98, 0.72, 0.24)}, # 1. Sand Dunes
+	{"pos": Vector2(0.0, -470.0),    "col": Color(0.75, 0.50, 0.38)}, # 2. Rocky Mountains
+	{"pos": Vector2(-400.0, 145.0),  "col": Color(0.92, 0.36, 0.22)}, # 3. Canyon Walls
+	{"pos": Vector2(400.0, -330.0),  "col": Color(0.78, 0.82, 0.90)}, # 4. Moon Craters
+	{"pos": Vector2(0.0, 140.0),     "col": Color(0.24, 0.92, 0.52)}, # 5. Off-Road Racing
+	{"pos": Vector2(385.0, 335.0),   "col": Color(0.20, 0.88, 1.00)}, # 6. Cave Network
+	{"pos": Vector2(260.0, 40.0),    "col": Color(0.98, 0.88, 0.34)}, # 7. Abandoned Base
 ]
 
 
-func update_map(pos: Vector3, forward_dir: Vector3, traffic: Array[Vector3]) -> void:
+func update_map(pos: Vector3, forward_dir: Vector3, _traffic: Array[Vector3] = []) -> void:
 	player_pos = pos
 	player_yaw = atan2(forward_dir.x, forward_dir.z)
-	traffic_positions = traffic
 	queue_redraw()
 
 
@@ -34,41 +32,35 @@ func _world_to_map(wx: float, wz: float) -> Vector2:
 	return Vector2(half.x + wx * s, half.y + wz * s)
 
 
+func _draw_polyline(pts: Array, col: Color, width: float) -> void:
+	var mapped := PackedVector2Array()
+	for pt in pts:
+		var v: Vector2 = pt
+		mapped.append(_world_to_map(v.x, v.y))
+	draw_polyline(mapped, col, width, true)
+
+
 func _draw() -> void:
 	var s := (minf(size.x, size.y) * 0.46) / world_half_size
 
-	# Rounded background
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.08, 0.13, 0.72), true)
-	draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.30), false, 2.0)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.10, 0.08, 0.06, 0.78), true)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(1.0, 0.84, 0.58, 0.35), false, 2.0)
 
-	# Outer highway loop (x, z in -155..155)
-	var loop_tl := _world_to_map(-155.0, -155.0)
-	var loop_sz := 310.0 * s
-	draw_rect(Rect2(loop_tl, Vector2(loop_sz, loop_sz)), Color(0.32, 0.36, 0.42, 0.95), false, 6.0)
+	# Biome tint blobs
+	draw_circle(_world_to_map(-380.0, -340.0), 280.0 * s, Color(0.90, 0.60, 0.25, 0.20))
+	draw_circle(_world_to_map(400.0, -330.0), 250.0 * s, Color(0.55, 0.58, 0.65, 0.26))
+	draw_circle(_world_to_map(0.0, -490.0), 210.0 * s, Color(0.45, 0.32, 0.26, 0.26))
 
-	# Main runway / central north-south avenue
-	draw_line(_world_to_map(0.0, -155.0), _world_to_map(0.0, 155.0), Color(0.38, 0.42, 0.48, 0.95), 4.5)
-	# East-west cross road
-	draw_line(_world_to_map(-155.0, 0.0), _world_to_map(155.0, 0.0), Color(0.38, 0.42, 0.48, 0.95), 4.5)
+	# Natural road network
+	_draw_polyline(DesertWorld.MAIN_ROAD, Color(0.86, 0.72, 0.48, 0.85), 3.0)
+	_draw_polyline(DesertWorld.CROSS_ROAD_A, Color(0.75, 0.60, 0.38, 0.75), 2.4)
+	_draw_polyline(DesertWorld.CROSS_ROAD_B, Color(0.75, 0.60, 0.38, 0.75), 2.4)
+	_draw_polyline(DesertWorld.RALLY_LOOP, Color(0.28, 0.90, 0.52, 0.68), 2.2)
 
-	# Drift zone pad (cyan circle)
-	var dz_c := _world_to_map(DRIFT_ZONE_POS.x, DRIFT_ZONE_POS.y)
-	draw_circle(dz_c, DRIFT_ZONE_R * s, Color(0.1, 0.85, 0.85, 0.32))
-	draw_arc(dz_c, DRIFT_ZONE_R * s, 0.0, TAU, 24, Color(0.2, 0.95, 0.95, 0.9), 2.0)
-
-	# Crash test arena (red square)
-	var ca_tl := _world_to_map(CRASH_ARENA_RECT.position.x, CRASH_ARENA_RECT.position.y)
-	var ca_sz := CRASH_ARENA_RECT.size * s
-	draw_rect(Rect2(ca_tl, ca_sz), Color(0.95, 0.28, 0.22, 0.32), true)
-	draw_rect(Rect2(ca_tl, ca_sz), Color(1.0, 0.42, 0.32, 0.9), false, 2.0)
-
-	# Stunt jump markers (orange dots)
-	for jp in JUMP_POINTS:
-		draw_circle(_world_to_map(jp.x, jp.y), 3.6, Color(1.0, 0.62, 0.14, 0.95))
-
-	# AI traffic dots
-	for tp in traffic_positions:
-		draw_circle(_world_to_map(tp.x, tp.z), 2.8, Color(0.92, 0.95, 1.0, 0.88))
+	# 7 Zone markers
+	for z in ZONE_PINS:
+		var zp: Vector2 = z["pos"]
+		draw_circle(_world_to_map(zp.x, zp.y), 4.2, z["col"])
 
 	# Player rotating arrow
 	var p := _world_to_map(player_pos.x, player_pos.z)
@@ -77,4 +69,4 @@ func _draw() -> void:
 	var tip := p + fwd * 8.5
 	var left_pt := p - fwd * 5.5 - right * 5.5
 	var right_pt := p - fwd * 5.5 + right * 5.5
-	draw_colored_polygon(PackedVector2Array([tip, left_pt, right_pt]), Color(1.0, 0.92, 0.18, 1.0))
+	draw_colored_polygon(PackedVector2Array([tip, left_pt, right_pt]), Color(1.0, 0.94, 0.22, 1.0))

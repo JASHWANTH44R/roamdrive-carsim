@@ -1,12 +1,7 @@
 extends VehicleBody3D
 class_name SimCar
-## Full driving core (Stages 1–6) powered by the Audi R8 3D model (r8.fbx).
-##
-## * Automatically scales & centers r8.fbx to real-world dimensions (4.424 m length),
-##   grounds tires at Y=0, and separates the 4 wheel groups into spinning tires/rims
-##   and non-spinning brake calipers under WheelVisuals/Visual{FL,FR,RL,RR}.
-## * Supports live paint color, wheel rim finishes, night headlights + brake lights,
-##   vertex-dent CrashSystem, drift mode, tire smoke, stunt jumps, and CarAudio.
+## Full driving core (Stages 1–6) + Extreme Desert Off-Road Terrain Physics.
+## Powered by the Audi R8 3D model (r8.fbx).
 
 signal respawned
 signal drift_banked(points: int, combo: int, is_new_best: bool)
@@ -18,25 +13,25 @@ const GEAR_THRESHOLDS := [0.0, 0.16, 0.30, 0.46, 0.63, 0.82, 1.05]
 const R8_TARGET_LENGTH_M := 4.424
 
 @export_group("Engine and brakes")
-@export var max_engine_force := 3000.0
-@export var reverse_force := 1700.0
-@export var top_speed_kmh := 165.0
+@export var max_engine_force := 3200.0
+@export var reverse_force := 1800.0
+@export var top_speed_kmh := 172.0
 @export var power_taper_start := 0.72
-@export var brake_force := 80.0
+@export var brake_force := 84.0
 @export var handbrake_force := 150.0
 
 @export_group("Steering")
 @export var low_speed_steer_deg := 34.0
-@export var high_speed_steer_deg := 8.0
-@export var steer_speed_deg := 115.0
-@export var high_speed_steer_factor := 0.55
+@export var high_speed_steer_deg := 9.0
+@export var steer_speed_deg := 120.0
+@export var high_speed_steer_factor := 0.58
 @export var steer_return_factor := 1.35
 
 @export_group("Drift")
 @export var drift_rear_friction := 1.15
 @export var drift_friction_drop_rate := 12.0
 @export var drift_friction_recover_rate := 4.5
-@export var drift_throttle_factor := 0.72
+@export var drift_throttle_factor := 0.74
 @export var drift_handbrake_brake_factor := 0.32
 @export var drift_max_yaw_rate := 2.85
 @export var drift_min_speed_kmh := 22.0
@@ -48,10 +43,10 @@ const R8_TARGET_LENGTH_M := 4.424
 @export var drift_grace_duration := 1.6
 
 @export_group("Aero and safety")
-@export var drag_coefficient := 0.45
+@export var drag_coefficient := 0.42
 @export var downforce_coefficient := 0.45
 @export var flip_reset_delay := 2.5
-@export var fall_reset_y := -12.0
+@export var fall_reset_y := -45.0
 
 @onready var wheel_fl: VehicleWheel3D = $WheelFL
 @onready var wheel_fr: VehicleWheel3D = $WheelFR
@@ -66,14 +61,13 @@ const R8_TARGET_LENGTH_M := 4.424
 @onready var headlight_spot_l: SpotLight3D = get_node_or_null("HeadlightSpotL")
 @onready var headlight_spot_r: SpotLight3D = get_node_or_null("HeadlightSpotR")
 
-# --- Live input written by main.gd ------------------------------------------
 var touch_steer := 0.0
 var touch_throttle := 0.0
 var touch_brake := 0.0
 var touch_handbrake := false
 var showcase_mode := false
+var desert_world: DesertWorld = null
 
-# --- Public telemetry / state -----------------------------------------------
 var is_drifting := false
 var drift_angle_deg := 0.0
 var current_drift_points := 0.0
@@ -88,12 +82,14 @@ var rpm_norm := 0.0
 var skid_intensity := 0.0
 var health := 100.0
 var in_drift_zone := false
+var current_surface := "sand"
 
 var _steer_angle := 0.0
 var _spawn_transform := Transform3D.IDENTITY
 var _flip_timer := 0.0
 var _wheel_rig: Array[Dictionary] = []
 
+var _base_front_friction := 3.0
 var _base_rear_friction := 3.3
 var _rear_friction := 3.3
 var _drift_active_time := 0.0
@@ -108,6 +104,7 @@ var _paint_shader_mat: ShaderMaterial
 var _rim_mat: StandardMaterial3D
 var _headlight_mat: StandardMaterial3D
 var _taillight_mat: StandardMaterial3D
+var _smoke_mat: StandardMaterial3D
 var _current_paint := Color(0.86, 0.22, 0.16, 1.0)
 var _is_night := false
 
@@ -129,6 +126,7 @@ func _ready() -> void:
 	_paint_shader_mat.set_shader_parameter("paint_color", _current_paint)
 
 	_setup_r8_model()
+	_init_dust_material()
 
 	if crash_system != null:
 		crash_system.set_body_material(_paint_shader_mat)
@@ -141,6 +139,7 @@ func _ready() -> void:
 		_make_wheel_entry(wheel_rr, "VisualRR", false),
 	]
 
+	_base_front_friction = wheel_fl.wheel_friction_slip
 	_base_rear_friction = wheel_rl.wheel_friction_slip
 	_rear_friction = _base_rear_friction
 	_set_smoke_emitting(smoke_rl, false)
@@ -148,9 +147,15 @@ func _ready() -> void:
 	set_night_lights(false)
 
 
-# ----------------------------------------------------------------------------
-# Audi R8 FBX auto-rigging & material enhancement
-# ----------------------------------------------------------------------------
+func _init_dust_material() -> void:
+	if smoke_rl != null and smoke_rl.draw_pass_1 != null:
+		var m := smoke_rl.draw_pass_1.surface_get_material(0)
+		if m is StandardMaterial3D:
+			_smoke_mat = (m as StandardMaterial3D).duplicate() as StandardMaterial3D
+			smoke_rl.material_override = _smoke_mat
+			if smoke_rr != null:
+				smoke_rr.material_override = _smoke_mat
+
 
 func _setup_r8_model() -> void:
 	if r8_model == null:
@@ -166,11 +171,9 @@ func _setup_r8_model() -> void:
 
 	_paint_shader_mat.set_shader_parameter("mesh_center", raw_center)
 
-	# Align the car body centered on X/Z with tire bottoms at Y = 0.
 	r8_model.scale = Vector3(s, s, s)
 	r8_model.position = -center_offset * s
 
-	# Split the 4 wheel assemblies from r8_model into WheelVisuals pivots.
 	var wheel_specs := [
 		{"group": "Group2", "caliper": "Group4", "wheel": wheel_fl, "visual": "VisualFL", "smoke": smoke_rl},
 		{"group": "Group169", "caliper": "Group171", "wheel": wheel_fr, "visual": "VisualFR", "smoke": null},
@@ -192,7 +195,10 @@ func _setup_r8_model() -> void:
 		var wheel_radius_m := clampf(tyre_aabb.size.y * 0.5 * s, 0.25, 0.45)
 		var mount_m := (wheel_center_raw - center_offset) * s
 
+		# Off-road desert clearance: slightly more suspension travel
 		phys_wheel.wheel_radius = wheel_radius_m
+		phys_wheel.wheel_rest_length = 0.26
+		phys_wheel.suspension_travel = 0.22
 		phys_wheel.position = Vector3(mount_m.x, mount_m.y + phys_wheel.wheel_rest_length, mount_m.z)
 		visual.position = mount_m
 
@@ -200,7 +206,6 @@ func _setup_r8_model() -> void:
 		if smoke_node != null:
 			smoke_node.position = Vector3(mount_m.x, 0.06, mount_m.z)
 
-		# Keep brake caliper on Visual (steers with hub, does not spin).
 		var cal := wg.find_child(String(spec["caliper"]), true, false) as Node3D
 		if cal != null:
 			var cal_rel := _get_relative_transform(cal, r8_model)
@@ -213,7 +218,6 @@ func _setup_r8_model() -> void:
 			cal_pivot.add_child(cal)
 			cal.transform = cal_rel
 
-		# Move tire + rim + rotor into Spin centered at (0,0,0).
 		if spin != null:
 			var wg_rel := _get_relative_transform(wg, r8_model)
 			var spin_pivot := Node3D.new()
@@ -287,9 +291,7 @@ func _setup_r8_materials() -> void:
 				if mi.mesh != null:
 					for idx in range(mi.mesh.get_surface_count()):
 						var mat := mi.get_active_material(idx)
-						var mname := ""
-						if mat != null:
-							mname = mat.resource_name.to_lower()
+						var mname := mat.resource_name.to_lower() if mat != null else ""
 						if mname == "":
 							mname = mi.mesh.surface_get_name(idx).to_lower()
 						if mname.contains("body_color"):
@@ -403,18 +405,16 @@ func apply_vehicle_config(cfg: Dictionary) -> void:
 	drift_rear_friction = maxf(0.65, data.drift_rear_friction - tire_lvl * 0.04)
 	vehicle_drift_bonus = data.drift_score_bonus
 
-	var front_grip := data.front_friction * (1.0 + tire_lvl * 0.09)
-	var rear_grip := data.rear_friction * (1.0 + tire_lvl * 0.09)
+	_base_front_friction = data.front_friction * (1.0 + tire_lvl * 0.09)
+	_base_rear_friction = data.rear_friction * (1.0 + tire_lvl * 0.09)
+	wheel_fl.wheel_friction_slip = _base_front_friction
+	wheel_fr.wheel_friction_slip = _base_front_friction
+	wheel_rl.wheel_friction_slip = _base_rear_friction
+	wheel_rr.wheel_friction_slip = _base_rear_friction
+	_rear_friction = _base_rear_friction
+
 	var stiff := data.suspension_stiffness * (1.0 + susp_lvl * 0.12)
 	var roll := maxf(0.03, data.roll_influence - susp_lvl * 0.012)
-
-	wheel_fl.wheel_friction_slip = front_grip
-	wheel_fr.wheel_friction_slip = front_grip
-	wheel_rl.wheel_friction_slip = rear_grip
-	wheel_rr.wheel_friction_slip = rear_grip
-	_base_rear_friction = rear_grip
-	_rear_friction = rear_grip
-
 	for w in [wheel_fl, wheel_fr, wheel_rl, wheel_rr]:
 		w.suspension_stiffness = stiff
 		w.wheel_roll_influence = roll
@@ -433,19 +433,15 @@ func set_wheel_style(style_idx: int) -> void:
 	if _rim_mat == null:
 		return
 	match style_idx:
-		1: # Sport Gold
+		1:
 			_rim_mat.albedo_color = Color(0.95, 0.74, 0.22)
 			_rim_mat.metallic = 0.80
-		2: # Deep Dark
+		2:
 			_rim_mat.albedo_color = Color(0.14, 0.15, 0.18)
 			_rim_mat.metallic = 0.72
-		_: # Stock Silver
+		_:
 			_rim_mat.albedo_color = Color(0.82, 0.84, 0.88)
 			_rim_mat.metallic = 0.72
-
-
-func set_body_kit(_kit_idx: int, _vehicle_has_spoiler: bool = false) -> void:
-	pass
 
 
 func set_showcase_mode(enabled: bool) -> void:
@@ -461,22 +457,18 @@ func set_showcase_mode(enabled: bool) -> void:
 
 func set_night_lights(is_night: bool) -> void:
 	_is_night = is_night
+	var force_on := is_night or current_surface == "cave"
 	if headlight_spot_l != null:
-		headlight_spot_l.visible = is_night
+		headlight_spot_l.visible = force_on
 	if headlight_spot_r != null:
-		headlight_spot_r.visible = is_night
+		headlight_spot_r.visible = force_on
 	if _headlight_mat != null:
-		_headlight_mat.emission_energy_multiplier = 3.5 if is_night else 1.4
+		_headlight_mat.emission_energy_multiplier = 3.6 if force_on else 1.4
 
 
 # ----------------------------------------------------------------------------
 # Public API
 # ----------------------------------------------------------------------------
-
-func set_in_drift_zone(active: bool, multiplier: float = 2.0) -> void:
-	in_drift_zone = active
-	drift_zone_multiplier = multiplier if active else 1.0
-
 
 func set_touch_input(steer: float, throttle: float, brake: float, handbrake: bool) -> void:
 	touch_steer = clampf(steer, -1.0, 1.0)
@@ -507,7 +499,7 @@ func reset_to(xform: Transform3D) -> void:
 	var yaw_basis := Basis.IDENTITY
 	if fwd.length_squared() > 0.0001:
 		yaw_basis = Basis.looking_at(-fwd.normalized(), Vector3.UP)
-	global_transform = Transform3D(yaw_basis, xform.origin + Vector3(0.0, 0.35, 0.0))
+	global_transform = Transform3D(yaw_basis, xform.origin + Vector3(0.0, 0.45, 0.0))
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	_steer_angle = 0.0
@@ -540,7 +532,7 @@ func _on_damage_changed(new_health: float) -> void:
 
 
 # ----------------------------------------------------------------------------
-# Driving loop
+# Driving loop + Terrain Physics
 # ----------------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
@@ -564,6 +556,20 @@ func _physics_process(delta: float) -> void:
 	var speed := linear_velocity.length()
 	var speed_kmh := speed * 3.6
 
+	# Query terrain surface physics from DesertWorld
+	var grip_mult := 1.0
+	var surface_drag := 0.0
+	var low_grav := false
+	if desert_world != null:
+		var sinfo := desert_world.get_surface_info(global_position)
+		var prev_surf := current_surface
+		current_surface = String(sinfo["surface"])
+		grip_mult = float(sinfo["grip"])
+		surface_drag = float(sinfo["drag"])
+		low_grav = bool(sinfo["low_grav"])
+		if (prev_surf == "cave") != (current_surface == "cave"):
+			set_night_lights(_is_night)
+
 	var speed_t := clampf(speed / top_mps, 0.0, 1.0)
 	var max_steer := deg_to_rad(lerpf(low_speed_steer_deg, high_speed_steer_deg, sqrt(speed_t)))
 	var target_angle := steer_in * max_steer
@@ -573,7 +579,10 @@ func _physics_process(delta: float) -> void:
 	_steer_angle = move_toward(_steer_angle, target_angle, steer_rate * delta)
 	steering = _steer_angle
 
-	var target_rear_friction := drift_rear_friction if handbrake else _base_rear_friction
+	# Terrain-adapted front & rear grip + drift mode
+	wheel_fl.wheel_friction_slip = _base_front_friction * grip_mult
+	wheel_fr.wheel_friction_slip = _base_front_friction * grip_mult
+	var target_rear_friction := (drift_rear_friction if handbrake else _base_rear_friction) * grip_mult
 	var friction_rate := drift_friction_drop_rate if handbrake else drift_friction_recover_rate
 	_rear_friction = lerpf(_rear_friction, target_rear_friction, 1.0 - exp(-friction_rate * delta))
 	wheel_rl.wheel_friction_slip = _rear_friction
@@ -613,15 +622,22 @@ func _physics_process(delta: float) -> void:
 
 	if _taillight_mat != null:
 		var braking_now := foot_brake > 1.0 or handbrake
-		_taillight_mat.emission_energy_multiplier = 3.6 if braking_now else (2.0 if _is_night else 1.2)
+		_taillight_mat.emission_energy_multiplier = 3.6 if braking_now else (2.2 if _is_night else 1.2)
 
+	# Aero + sand rolling resistance + sandstorm crosswind + lunar low-grav hangtime
 	var planar := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
 	var planar_speed := planar.length()
 	if planar_speed > 0.05:
 		apply_central_force(-planar * (drag_coefficient * planar_speed))
+		if surface_drag > 0.0 and (wheel_rl.is_in_contact() or wheel_rr.is_in_contact()):
+			apply_central_force(-planar.normalized() * (surface_drag * mass * 0.65))
 	var downforce := downforce_coefficient * planar_speed * planar_speed
 	if downforce > 0.0:
 		apply_central_force(-global_transform.basis.y.normalized() * downforce)
+	if desert_world != null and desert_world.storm_intensity > 0.1:
+		apply_central_force(desert_world.wind_vector * (mass * 0.06))
+	if low_grav and _airborne:
+		apply_central_force(Vector3.UP * (mass * 2.8))
 
 	_update_drift_state(delta, fwd_speed, speed_kmh, handbrake, planar)
 	if is_drifting and absf(angular_velocity.y) > drift_max_yaw_rate:
@@ -631,7 +647,7 @@ func _physics_process(delta: float) -> void:
 			1.0 - exp(-6.0 * delta)
 		)
 	_update_jump_tracking(delta)
-	_update_smoke_particles(handbrake, speed_kmh)
+	_update_dust_and_tracks(handbrake, speed_kmh)
 	_update_transmission(delta, fwd_speed, speed_kmh, throttle, handbrake)
 	if car_audio != null:
 		car_audio.update_audio(delta, rpm_norm, throttle, speed_t, skid_intensity)
@@ -756,10 +772,30 @@ func _clear_active_drift() -> void:
 	drift_grace_ratio = 0.0
 
 
-func _update_smoke_particles(handbrake: bool, speed_kmh: float) -> void:
-	var should_smoke := is_drifting or (handbrake and speed_kmh >= 12.0)
-	_update_single_smoke(smoke_rl, wheel_rl, should_smoke)
-	_update_single_smoke(smoke_rr, wheel_rr, should_smoke)
+func _update_dust_and_tracks(handbrake: bool, speed_kmh: float) -> void:
+	if _smoke_mat != null:
+		match current_surface:
+			"sand", "road":
+				_smoke_mat.albedo_color = Color(0.88, 0.68, 0.42, 0.72)
+			"moon":
+				_smoke_mat.albedo_color = Color(0.70, 0.73, 0.78, 0.72)
+			_:
+				_smoke_mat.albedo_color = Color(0.92, 0.92, 0.94, 0.68)
+
+	var kicking_dust := (
+		is_drifting
+		or (handbrake and speed_kmh >= 12.0)
+		or ((current_surface == "sand" or current_surface == "moon") and speed_kmh >= 24.0)
+	)
+	_update_single_smoke(smoke_rl, wheel_rl, kicking_dust)
+	_update_single_smoke(smoke_rr, wheel_rr, kicking_dust)
+
+	if desert_world != null and speed_kmh > 4.0:
+		var fwd := global_transform.basis.z
+		if wheel_rl.is_in_contact():
+			desert_world.stamp_tire_track(0, wheel_rl.get_contact_point(), wheel_rl.get_contact_normal(), fwd, current_surface)
+		if wheel_rr.is_in_contact():
+			desert_world.stamp_tire_track(1, wheel_rr.get_contact_point(), wheel_rr.get_contact_normal(), fwd, current_surface)
 
 
 func _update_single_smoke(particles: GPUParticles3D, wheel: VehicleWheel3D, emit: bool) -> void:
