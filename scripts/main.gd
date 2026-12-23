@@ -7,6 +7,7 @@ extends Node3D
 @onready var sun: DirectionalLight3D = $Sun
 @onready var day_night: DayNightCycle = $DayNightCycle
 @onready var desert_world: DesertWorld = $DesertWorld
+@onready var aircraft_mgr: AircraftManager = $AircraftManager
 
 var _spawn_transform := Transform3D.IDENTITY
 var _minimap_timer := 0.0
@@ -24,6 +25,17 @@ func _ready() -> void:
 	# 2. Apply selected R8 trim, paint, wheels, and physics upgrades.
 	var cfg := SaveManager.get_vehicle_config(SaveManager.selected_vehicle_id)
 	car.apply_vehicle_config(cfg)
+
+	# 2.5 Wire Dynamic Aircraft Attack & Escape Director
+	aircraft_mgr.desert_world = desert_world
+	aircraft_mgr.car = car
+	aircraft_mgr.camera_rig = camera_rig
+	aircraft_mgr.encounter_started.connect(func(lvl: int) -> void:
+		hud.show_race_toast("AIRCRAFT PURSUIT LVL %d!" % lvl, Color(1.0, 0.32, 0.24, 1.0))
+	)
+	aircraft_mgr.encounter_escaped.connect(func(lvl: int, coins_won: int) -> void:
+		hud.show_race_toast("ESCAPED LVL %d! (+%dc)" % [lvl, coins_won], Color(0.32, 0.98, 0.58, 1.0))
+	)
 
 	# 3. Wire GTA-style HUD controls -> SimCar.
 	hud.camera_switch_pressed.connect(_on_camera_switch_pressed)
@@ -136,10 +148,17 @@ func _process(delta: float) -> void:
 	)
 	hud.sync_vehicle_states(car)
 
+	var air_state := aircraft_mgr.get_hud_state(camera_rig.camera, get_viewport().get_visible_rect().size)
+	hud.update_aircraft_hud(air_state)
+
 	_minimap_timer += delta
 	if _minimap_timer >= 0.05:
 		_minimap_timer = 0.0
-		hud.update_minimap(car.global_position, car.global_transform.basis.z)
+		var air_pts: Array[Vector3] = []
+		for m: Dictionary in air_state.get("markers", []):
+			air_pts.append(m["world_pos"])
+		var danger_pts: Array[Vector3] = air_state.get("danger_points", [])
+		hud.update_minimap(car.global_position, car.global_transform.basis.z, air_pts, danger_pts)
 
 
 func _on_drift_banked(points: int, combo: int, is_new_best: bool) -> void:

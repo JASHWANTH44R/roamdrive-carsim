@@ -199,6 +199,19 @@ func _detach_part(entry: Dictionary, hit_dir_world: Vector3, severity: float) ->
 	)
 
 
+func apply_external_damage(dmg: float, hit_point: Vector3, hit_dir_world: Vector3) -> void:
+	health = maxf(0.0, health - dmg)
+	damage_norm = 1.0 - (health / 100.0)
+	if _car != null:
+		_last_impact_dir = (_car.global_transform.basis.inverse() * hit_dir_world.normalized()).normalized()
+	var sev := clampf(dmg / 40.0, 0.25, 1.0)
+	_sync_shader()
+	_spawn_sparks(hit_point, sev)
+	_play_impact_sound(sev)
+	damage_changed.emit(health)
+	crashed.emit(sev, hit_point)
+
+
 func repair() -> void:
 	health = 100.0
 	damage_norm = 0.0

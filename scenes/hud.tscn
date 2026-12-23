@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1_hud"]
 [ext_resource type="Script" path="res://scripts/minimap.gd" id="2_map"]
@@ -31,6 +31,25 @@ corner_radius_bottom_left = 4
 
 [sub_resource type="StyleBoxFlat" id="SB_fuel_fill"]
 bg_color = Color(0.98, 0.68, 0.16, 0.95)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="SB_alert_bg"]
+bg_color = Color(0.16, 0.04, 0.04, 0.84)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.28, 0.2, 0.9)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="SB_escape_fill"]
+bg_color = Color(0.28, 0.92, 0.52, 0.95)
 corner_radius_top_left = 4
 corner_radius_top_right = 4
 corner_radius_bottom_right = 4
@@ -232,13 +251,13 @@ text = "+0 (x1)"
 horizontal_alignment = 1
 
 [node name="PopupLabel" type="Label" parent="Root/TelemetryStrip"]
-visible = false
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
 offset_top = 96.0
 offset_bottom = 128.0
 grow_horizontal = 2
+visible = false
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.62, 1, 0.72, 1)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.92)
@@ -246,6 +265,62 @@ theme_override_constants/outline_size = 7
 theme_override_font_sizes/font_size = 26
 text = "+0"
 horizontal_alignment = 1
+
+[node name="AttackBanner" type="Panel" parent="Root"]
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -280.0
+offset_top = 152.0
+offset_right = 280.0
+offset_bottom = 242.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("SB_alert_bg")
+
+[node name="TitleLabel" type="Label" parent="Root/AttackBanner"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 8.0
+offset_bottom = 38.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.28, 0.2, 1)
+theme_override_font_sizes/font_size = 24
+text = "AIRCRAFT ATTACK! (LVL 1)"
+horizontal_alignment = 1
+
+[node name="SubLabel" type="Label" parent="Root/AttackBanner"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 38.0
+offset_bottom = 62.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.94, 0.88, 0.95)
+theme_override_font_sizes/font_size = 16
+text = "Speed away or hide in canyons/caves!"
+horizontal_alignment = 1
+
+[node name="EscapeBar" type="ProgressBar" parent="Root/AttackBanner"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 20.0
+offset_top = 66.0
+offset_right = -20.0
+offset_bottom = 80.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("SB_bar_bg")
+theme_override_styles/fill = SubResource("SB_escape_fill")
+max_value = 100.0
+value = 0.0
+show_percentage = false
 
 [node name="SpeedoAnchor" type="Control" parent="Root"]
 layout_mode = 1

@@ -44,6 +44,10 @@ const HudWidgets := preload("res://scripts/hud_widgets.gd")
 @onready var storm_badge: Label = $Root/TelemetryStrip/StormBadge
 @onready var active_drift_label: Label = $Root/TelemetryStrip/ActiveDriftLabel
 @onready var popup_label: Label = $Root/TelemetryStrip/PopupLabel
+@onready var attack_banner: Panel = $Root/AttackBanner
+@onready var attack_title: Label = $Root/AttackBanner/TitleLabel
+@onready var attack_sub: Label = $Root/AttackBanner/SubLabel
+@onready var escape_bar: ProgressBar = $Root/AttackBanner/EscapeBar
 
 # Live control outputs read by main.gd
 var steer_value := 0.0
@@ -60,6 +64,7 @@ var _wheel_ctrl: HudWidgets.SteeringWheelControl
 var _speedo: HudWidgets.AnalogSpeedometer
 var _gas_pedal: HudWidgets.MetallicPedal
 var _brake_pedal: HudWidgets.MetallicPedal
+var _threat_overlay: HudWidgets.ThreatOverlay
 
 var _icon_buttons: Dictionary = {}     # action -> CircleIconButton
 var _touch_targets: Dictionary = {}    # action -> Control
@@ -104,6 +109,14 @@ func _build_widgets() -> void:
 	_wheel_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_wheel_ctrl.steer_changed.connect(func(v: float) -> void: steer_value = v)
 	steer_wheel_anchor.add_child(_wheel_ctrl)
+
+	# 1.5 Full-screen aircraft threat markers & direction arcs (underneath HUD buttons)
+	_threat_overlay = HudWidgets.ThreatOverlay.new()
+	_threat_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_threat_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_threat_overlay.visible = false
+	$Root.add_child(_threat_overlay)
+	$Root.move_child(_threat_overlay, 0)
 
 	# 2. Top-right Analog + Digital Speedometer
 	_speedo = HudWidgets.AnalogSpeedometer.new()
@@ -448,9 +461,43 @@ func show_race_toast(msg: String, col: Color = Color(0.32, 0.96, 0.58, 1.0)) -> 
 	popup_label.add_theme_color_override("font_color", col)
 
 
-func update_minimap(pos: Vector3, forward_dir: Vector3, traffic: Array[Vector3] = []) -> void:
+func update_minimap(
+	pos: Vector3,
+	forward_dir: Vector3,
+	air_pts: Array[Vector3] = [],
+	danger_pts: Array[Vector3] = []
+) -> void:
 	if minimap != null:
-		minimap.update_map(pos, forward_dir, traffic)
+		minimap.update_map(pos, forward_dir, air_pts, danger_pts)
+
+
+func update_aircraft_hud(state: Dictionary) -> void:
+	var is_active: bool = bool(state.get("active", false))
+	attack_banner.visible = is_active
+	var markers: Array[Dictionary] = state.get("markers", [])
+	var cover: bool = bool(state.get("in_cover", false))
+	if _threat_overlay != null:
+		_threat_overlay.set_threats(is_active, cover, markers)
+	if not is_active:
+		return
+
+	var lvl: int = int(state.get("level", 1))
+	var ratio: float = float(state.get("escape_ratio", 0.0))
+	var incoming: bool = bool(state.get("incoming", false))
+	escape_bar.value = clampf(ratio * 100.0, 0.0, 100.0)
+
+	if cover:
+		attack_title.text = "IN COVER - BREAKING LOCK (LVL %d)" % lvl
+		attack_title.add_theme_color_override("font_color", Color(0.32, 0.96, 0.58, 1.0))
+		attack_sub.text = "Stay hidden in canyon/cave/rocks! Escape: %d%%" % int(round(ratio * 100.0))
+	elif incoming:
+		attack_title.text = "INCOMING AIR STRIKE! (LVL %d)" % lvl
+		attack_title.add_theme_color_override("font_color", Color(1.0, 0.24, 0.18, 1.0))
+		attack_sub.text = "Drift, boost, or take cover! Escape: %d%%" % int(round(ratio * 100.0))
+	else:
+		attack_title.text = "AIRCRAFT ATTACK! (LVL %d)" % lvl
+		attack_title.add_theme_color_override("font_color", Color(1.0, 0.52, 0.22, 1.0))
+		attack_sub.text = "Speed away or hide in canyons/caves (%d%%)" % int(round(ratio * 100.0))
 
 
 func release_all() -> void:

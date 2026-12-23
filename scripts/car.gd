@@ -588,6 +588,15 @@ func repair_only() -> void:
 		crash_system.repair()
 
 
+func apply_blast_damage(dmg: float, blast_center: Vector3, impulse: Vector3) -> void:
+	apply_central_impulse(impulse)
+	if crash_system != null and dmg > 0.5:
+		var hit_dir := (blast_center - global_position).normalized()
+		if hit_dir.length_squared() < 0.01:
+			hit_dir = Vector3.UP
+		crash_system.apply_external_damage(dmg, global_position + Vector3(0.0, 0.7, 0.0), hit_dir)
+
+
 func recover_nearest_road() -> void:
 	var target_pos := global_position
 	if desert_world != null:

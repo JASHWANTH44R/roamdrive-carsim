@@ -63,6 +63,11 @@ var mode_index := 0
 var _yaw := 0.0
 var _pitch := 0.0
 var _speed_ratio := 0.0
+var _shake := 0.0
+
+
+func add_shake(amount: float) -> void:
+	_shake = clampf(maxf(_shake, amount), 0.0, 1.5)
 
 
 func _ready() -> void:
@@ -136,3 +141,12 @@ func _physics_process(delta: float) -> void:
 		target_ratio = clampf(body.linear_velocity.length() / top_speed_ref, 0.0, 1.0)
 	_speed_ratio = lerpf(_speed_ratio, target_ratio, 1.0 - exp(-2.5 * delta))
 	_apply_zoom(m)
+
+	if _shake > 0.002:
+		camera.h_offset = randf_range(-_shake, _shake) * 0.42
+		camera.v_offset = randf_range(-_shake, _shake) * 0.34
+		_shake = lerpf(_shake, 0.0, 1.0 - exp(-6.5 * delta))
+	else:
+		_shake = 0.0
+		camera.h_offset = 0.0
+		camera.v_offset = 0.0

@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/car.tscn" id="2_car"]
@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="4_hud"]
 [ext_resource type="Script" path="res://scripts/day_night.gd" id="5_daynight"]
 [ext_resource type="Script" path="res://scripts/desert_world.gd" id="6_desert"]
+[ext_resource type="Script" path="res://scripts/aircraft_manager.gd" id="7_air"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
 sky_top_color = Color(0.22, 0.45, 0.82, 1)
@@ -49,6 +50,9 @@ script = ExtResource("5_daynight")
 
 [node name="DesertWorld" type="Node3D" parent="."]
 script = ExtResource("6_desert")
+
+[node name="AircraftManager" type="Node3D" parent="."]
+script = ExtResource("7_air")
 
 [node name="Car" parent="." instance=ExtResource("2_car")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 96)

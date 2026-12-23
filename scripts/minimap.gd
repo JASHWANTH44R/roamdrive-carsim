@@ -8,6 +8,8 @@ class_name Minimap
 
 var player_pos := Vector3.ZERO
 var player_yaw := 0.0
+var aircraft_positions: Array[Vector3] = []
+var danger_points: Array[Vector3] = []
 
 const ZONE_PINS := [
 	{"pos": Vector2(-380.0, -340.0), "col": Color(0.98, 0.72, 0.24)}, # 1. Sand Dunes
@@ -20,9 +22,16 @@ const ZONE_PINS := [
 ]
 
 
-func update_map(pos: Vector3, forward_dir: Vector3, _traffic: Array[Vector3] = []) -> void:
+func update_map(
+	pos: Vector3,
+	forward_dir: Vector3,
+	air_pts: Array[Vector3] = [],
+	danger_pts: Array[Vector3] = []
+) -> void:
 	player_pos = pos
 	player_yaw = atan2(forward_dir.x, forward_dir.z)
+	aircraft_positions = air_pts
+	danger_points = danger_pts
 	queue_redraw()
 
 
@@ -61,6 +70,17 @@ func _draw() -> void:
 	for z in ZONE_PINS:
 		var zp: Vector2 = z["pos"]
 		draw_circle(_world_to_map(zp.x, zp.y), 4.2, z["col"])
+
+	# Incoming strike danger zones & aircraft threat blips
+	for dp in danger_points:
+		var dmap := _world_to_map(dp.x, dp.z)
+		draw_circle(dmap, 6.0, Color(1.0, 0.22, 0.14, 0.42))
+		draw_arc(dmap, 6.0, 0.0, TAU, 16, Color(1.0, 0.30, 0.20, 0.95), 1.5)
+
+	for ap in aircraft_positions:
+		var amap := _world_to_map(ap.x, ap.z)
+		draw_circle(amap, 4.8, Color(1.0, 0.18, 0.14, 0.98))
+		draw_arc(amap, 7.5, 0.0, TAU, 16, Color(1.0, 0.45, 0.32, 0.72), 1.4)
 
 	# Player rotating arrow
 	var p := _world_to_map(player_pos.x, player_pos.z)

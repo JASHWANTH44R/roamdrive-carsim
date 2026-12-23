@@ -381,3 +381,60 @@ class CircleIconButton extends Control:
 			"drift":
 				draw_arc(c, s * 0.56, -0.4, PI + 0.4, 18, fg, 2.6, true)
 				draw_line(c + Vector2(-s * 0.5, -s * 0.35), c + Vector2(s * 0.5, -s * 0.35), fg, 2.2, true)
+
+
+# ============================================================================
+# 5. Full-Screen Aircraft Threat Direction & Target Marker Overlay
+# ============================================================================
+class ThreatOverlay extends Control:
+	var active := false
+	var in_cover := false
+	var markers: Array[Dictionary] = []
+
+	func set_threats(is_active: bool, cover: bool, new_markers: Array[Dictionary]) -> void:
+		active = is_active
+		in_cover = cover
+		markers = new_markers
+		visible = is_active
+		if active:
+			queue_redraw()
+
+	func _draw() -> void:
+		if not active or markers.is_empty():
+			return
+		var center := size * 0.5
+		var font := ThemeDB.fallback_font
+		var col := Color(1.0, 0.76, 0.22, 0.92) if in_cover else Color(1.0, 0.22, 0.16, 0.94)
+
+		for m in markers:
+			var ang: float = float(m["angle"])
+			var sp: Vector2 = m["screen_pos"]
+			var on_scr: bool = bool(m["on_screen"])
+			var dist_m: int = int(m["dist_m"])
+			var lbl: String = String(m["label"])
+
+			# Directional threat arc around screen center
+			draw_arc(center, 130.0, ang - 0.28, ang + 0.28, 12, col, 4.0, true)
+
+			if on_scr:
+				# Red/amber target lock brackets around aircraft
+				var s := 22.0
+				var c := 9.0
+				for sx: float in [-1.0, 1.0]:
+					for sy: float in [-1.0, 1.0]:
+						var corner := sp + Vector2(sx * s, sy * s)
+						draw_line(corner, corner - Vector2(sx * c, 0), col, 2.5, true)
+						draw_line(corner, corner - Vector2(0, sy * c), col, 2.5, true)
+			else:
+				# Edge directional triangle + circle badge
+				var dir := Vector2(cos(ang), sin(ang))
+				var perp := Vector2(-dir.y, dir.x)
+				var tip := sp + dir * 16.0
+				var p1 := sp - dir * 8.0 + perp * 11.0
+				var p2 := sp - dir * 8.0 - perp * 11.0
+				draw_colored_polygon(PackedVector2Array([tip, p1, p2]), col)
+
+			if font != null:
+				var txt := "%s  %dm" % [lbl, dist_m]
+				draw_string(font, sp + Vector2(-58, 38), txt, HORIZONTAL_ALIGNMENT_CENTER, 120, 14, col)
+
