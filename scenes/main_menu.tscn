@@ -1,0 +1,186 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/main_menu.gd" id="1_mm"]
+[ext_resource type="PackedScene" path="res://scenes/car.tscn" id="2_car"]
+[ext_resource type="Script" path="res://scripts/settings_panel.gd" id="3_sp"]
+
+[sub_resource type="ProceduralSkyMaterial" id="Sky_menu"]
+sky_top_color = Color(0.1, 0.16, 0.3, 1)
+sky_horizon_color = Color(0.38, 0.28, 0.44, 1)
+ground_bottom_color = Color(0.05, 0.06, 0.09, 1)
+ground_horizon_color = Color(0.24, 0.2, 0.3, 1)
+
+[sub_resource type="Sky" id="SkyRes_menu"]
+sky_material = SubResource("Sky_menu")
+
+[sub_resource type="Environment" id="Env_menu"]
+background_mode = 2
+sky = SubResource("SkyRes_menu")
+ambient_light_source = 3
+tonemap_mode = 2
+
+[sub_resource type="StandardMaterial3D" id="Mat_floor"]
+albedo_color = Color(0.11, 0.13, 0.18, 1)
+metallic = 0.2
+roughness = 0.42
+
+[sub_resource type="CylinderMesh" id="Mesh_pad"]
+material = SubResource("Mat_floor")
+top_radius = 4.2
+bottom_radius = 4.5
+height = 0.32
+radial_segments = 32
+
+[sub_resource type="StyleBoxFlat" id="SB_panel"]
+bg_color = Color(0.05, 0.08, 0.13, 0.78)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 0.25)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+
+[node name="MainMenu" type="Node3D"]
+script = ExtResource("1_mm")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_menu")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.819152, 0.369473, -0.440129, 0, 0.766044, 0.642788, 0.573576, -0.526541, 0.627507, 0, 8, 0)
+light_energy = 1.45
+
+[node name="Turntable" type="Node3D" parent="."]
+transform = Transform3D(0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866025, 1.8, 0, 0)
+
+[node name="Pad" type="MeshInstance3D" parent="Turntable"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.16, 0)
+mesh = SubResource("Mesh_pad")
+
+[node name="ShowcaseCar" parent="Turntable" instance=ExtResource("2_car")]
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(0.984808, -0.059391, 0.163176, 0, 0.939693, 0.34202, -0.173648, -0.336824, 0.925417, 1.2, 2.75, 6.8)
+current = true
+fov = 48.0
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="TopBar" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 90.0
+grow_horizontal = 2
+
+[node name="CoinsLabel" type="Label" parent="UI/TopBar"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -360.0
+offset_top = 24.0
+offset_right = -44.0
+offset_bottom = 72.0
+grow_horizontal = 0
+theme_override_colors/font_color = Color(1, 0.86, 0.24, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.04, 0, 0.9)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 34
+text = "COINS: 0"
+horizontal_alignment = 2
+
+[node name="BestLabel" type="Label" parent="UI/TopBar"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 48.0
+offset_top = 28.0
+offset_right = 760.0
+offset_bottom = 68.0
+theme_override_colors/font_color = Color(0.84, 0.9, 1, 0.9)
+theme_override_font_sizes/font_size = 24
+text = "BEST DRIFT: 0   |   BEST JUMP: 0.0m"
+
+[node name="MenuPanel" type="Panel" parent="UI"]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 72.0
+offset_top = -250.0
+offset_right = 560.0
+offset_bottom = 250.0
+grow_vertical = 2
+theme_override_styles/panel = SubResource("SB_panel")
+
+[node name="VBox" type="VBoxContainer" parent="UI/MenuPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 34.0
+offset_top = 34.0
+offset_right = -34.0
+offset_bottom = -34.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 18
+
+[node name="Title" type="Label" parent="UI/MenuPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.96, 0.88, 1)
+theme_override_colors/font_outline_color = Color(0.04, 0.06, 0.12, 0.95)
+theme_override_constants/outline_size = 10
+theme_override_font_sizes/font_size = 56
+text = "ROAMDRIVE"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="UI/MenuPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.8, 0.96, 0.85)
+theme_override_font_sizes/font_size = 22
+text = "OPEN ROAD CAR SIMULATOR"
+horizontal_alignment = 1
+
+[node name="PlayBtn" type="Button" parent="UI/MenuPanel/VBox"]
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "PLAY"
+
+[node name="GarageBtn" type="Button" parent="UI/MenuPanel/VBox"]
+custom_minimum_size = Vector2(0, 62)
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "GARAGE"
+
+[node name="SettingsBtn" type="Button" parent="UI/MenuPanel/VBox"]
+custom_minimum_size = Vector2(0, 62)
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "SETTINGS"
+
+[node name="AdBtn" type="Button" parent="UI/MenuPanel/VBox"]
+custom_minimum_size = Vector2(0, 54)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "WATCH AD (+250 COINS)"
+
+[node name="SettingsPanel" type="Panel" parent="UI"]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -310.0
+offset_top = -235.0
+offset_right = 310.0
+offset_bottom = 235.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("3_sp")

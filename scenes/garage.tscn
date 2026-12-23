@@ -1,0 +1,325 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/garage.gd" id="1_gar"]
+[ext_resource type="PackedScene" path="res://scenes/car.tscn" id="2_car"]
+
+[sub_resource type="ProceduralSkyMaterial" id="Sky_gar"]
+sky_top_color = Color(0.11, 0.14, 0.22, 1)
+sky_horizon_color = Color(0.28, 0.3, 0.38, 1)
+ground_bottom_color = Color(0.06, 0.07, 0.1, 1)
+ground_horizon_color = Color(0.2, 0.22, 0.28, 1)
+
+[sub_resource type="Sky" id="SkyRes_gar"]
+sky_material = SubResource("Sky_gar")
+
+[sub_resource type="Environment" id="Env_gar"]
+background_mode = 2
+sky = SubResource("SkyRes_gar")
+ambient_light_source = 3
+tonemap_mode = 2
+
+[sub_resource type="StandardMaterial3D" id="Mat_pad"]
+albedo_color = Color(0.13, 0.15, 0.2, 1)
+metallic = 0.25
+roughness = 0.4
+
+[sub_resource type="CylinderMesh" id="Mesh_pad"]
+material = SubResource("Mat_pad")
+top_radius = 4.0
+bottom_radius = 4.3
+height = 0.3
+radial_segments = 32
+
+[sub_resource type="StyleBoxFlat" id="SB_card"]
+bg_color = Color(0.05, 0.08, 0.14, 0.86)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 0.26)
+corner_radius_top_left = 20
+corner_radius_top_right = 20
+corner_radius_bottom_right = 20
+corner_radius_bottom_left = 20
+
+[node name="Garage" type="Node3D"]
+script = ExtResource("1_gar")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_gar")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.819152, 0.369473, -0.440129, 0, 0.766044, 0.642788, 0.573576, -0.526541, 0.627507, 0, 8, 0)
+light_energy = 1.5
+
+[node name="Turntable" type="Node3D" parent="."]
+transform = Transform3D(0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866025, 0, 0, 0)
+
+[node name="Pad" type="MeshInstance3D" parent="Turntable"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.15, 0)
+mesh = SubResource("Mesh_pad")
+
+[node name="PreviewCar" parent="Turntable" instance=ExtResource("2_car")]
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.939693, 0.34202, 0, -0.34202, 0.939693, 0, 2.7, 7.6)
+current = true
+fov = 48.0
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="TopBar" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 96.0
+grow_horizontal = 2
+
+[node name="BackBtn" type="Button" parent="UI/TopBar"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 36.0
+offset_top = 24.0
+offset_right = 200.0
+offset_bottom = 82.0
+theme_override_font_sizes/font_size = 26
+text = "< MENU"
+
+[node name="CoinsLabel" type="Label" parent="UI/TopBar"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -200.0
+offset_top = 28.0
+offset_right = 200.0
+offset_bottom = 78.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.24, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.04, 0, 0.9)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 36
+text = "COINS: 0"
+horizontal_alignment = 1
+
+[node name="DriveBtn" type="Button" parent="UI/TopBar"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -230.0
+offset_top = 24.0
+offset_right = -36.0
+offset_bottom = 82.0
+grow_horizontal = 0
+theme_override_font_sizes/font_size = 26
+text = "DRIVE >"
+
+[node name="InfoPanel" type="Panel" parent="UI"]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 36.0
+offset_top = -180.0
+offset_right = 492.0
+offset_bottom = 260.0
+grow_vertical = 2
+theme_override_styles/panel = SubResource("SB_card")
+
+[node name="VBox" type="VBoxContainer" parent="UI/InfoPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 26.0
+offset_top = 26.0
+offset_right = -26.0
+offset_bottom = -26.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 16
+
+[node name="NavRow" type="HBoxContainer" parent="UI/InfoPanel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PrevBtn" type="Button" parent="UI/InfoPanel/VBox/NavRow"]
+custom_minimum_size = Vector2(72, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "<"
+
+[node name="Title" type="Label" parent="UI/InfoPanel/VBox/NavRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "VEHICLE"
+horizontal_alignment = 1
+
+[node name="NextBtn" type="Button" parent="UI/InfoPanel/VBox/NavRow"]
+custom_minimum_size = Vector2(72, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = ">"
+
+[node name="NameLabel" type="Label" parent="UI/InfoPanel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 38
+text = "City Sedan"
+horizontal_alignment = 1
+
+[node name="DescLabel" type="Label" parent="UI/InfoPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.82, 0.88, 0.96, 0.88)
+theme_override_font_sizes/font_size = 20
+text = "Balanced daily driver."
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="StatsLabel" type="Label" parent="UI/InfoPanel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.65, 0.95, 0.82, 0.95)
+theme_override_font_sizes/font_size = 20
+text = "Power: 3000 N"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ActionBtn" type="Button" parent="UI/InfoPanel/VBox"]
+custom_minimum_size = Vector2(0, 66)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "SELECT & DRIVE"
+
+[node name="CustomPanel" type="Panel" parent="UI"]
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -504.0
+offset_top = -230.0
+offset_right = -36.0
+offset_bottom = 300.0
+grow_horizontal = 0
+grow_vertical = 2
+theme_override_styles/panel = SubResource("SB_card")
+
+[node name="VBox" type="VBoxContainer" parent="UI/CustomPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = -24.0
+offset_bottom = -24.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 14
+
+[node name="Heading" type="Label" parent="UI/CustomPanel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "CUSTOMIZE & UPGRADE"
+horizontal_alignment = 1
+
+[node name="PaintRow" type="HBoxContainer" parent="UI/CustomPanel/VBox"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="UI/CustomPanel/VBox/PaintRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "Paint Color"
+
+[node name="ColorPicker" type="ColorPickerButton" parent="UI/CustomPanel/VBox/PaintRow"]
+custom_minimum_size = Vector2(180, 48)
+layout_mode = 2
+color = Color(0.86, 0.22, 0.16, 1)
+
+[node name="WheelRow" type="HBoxContainer" parent="UI/CustomPanel/VBox"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="UI/CustomPanel/VBox/WheelRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "Wheels"
+
+[node name="WheelBtn" type="Button" parent="UI/CustomPanel/VBox/WheelRow"]
+custom_minimum_size = Vector2(196, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Stock Silver"
+
+[node name="KitRow" type="HBoxContainer" parent="UI/CustomPanel/VBox"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="UI/CustomPanel/VBox/KitRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "Body Kit"
+
+[node name="KitBtn" type="Button" parent="UI/CustomPanel/VBox/KitRow"]
+custom_minimum_size = Vector2(196, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Stock"
+
+[node name="Sep" type="HSeparator" parent="UI/CustomPanel/VBox"]
+layout_mode = 2
+
+[node name="EngineRow" type="HBoxContainer" parent="UI/CustomPanel/VBox"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="UI/CustomPanel/VBox/EngineRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "Engine"
+
+[node name="EngineBtn" type="Button" parent="UI/CustomPanel/VBox/EngineRow"]
+custom_minimum_size = Vector2(196, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Lv0 -> 150c"
+
+[node name="TireRow" type="HBoxContainer" parent="UI/CustomPanel/VBox"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="UI/CustomPanel/VBox/TireRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "Tires"
+
+[node name="TireBtn" type="Button" parent="UI/CustomPanel/VBox/TireRow"]
+custom_minimum_size = Vector2(196, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Lv0 -> 150c"
+
+[node name="SuspRow" type="HBoxContainer" parent="UI/CustomPanel/VBox"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="UI/CustomPanel/VBox/SuspRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "Suspension"
+
+[node name="SuspBtn" type="Button" parent="UI/CustomPanel/VBox/SuspRow"]
+custom_minimum_size = Vector2(196, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Lv0 -> 150c"
+
+[node name="AdBtn" type="Button" parent="UI/CustomPanel/VBox"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "FREE +250 COINS (AD)"

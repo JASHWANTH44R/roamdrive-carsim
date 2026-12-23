@@ -1,0 +1,329 @@
+extends Node
+## Autoload: SaveManager
+## Persists coins, unlocked vehicles, per-vehicle customization/upgrades,
+## best scores, and settings using Godot's ConfigFile at user://save.cfg.
+
+signal coins_changed(total_coins: int)
+signal garage_changed
+signal settings_changed
+
+const SAVE_PATH := "user://save.cfg"
+const MAX_UPGRADE_LEVEL := 3
+
+const VEHICLE_PATHS := [
+	"res://resources/vehicles/sedan.tres",
+	"res://resources/vehicles/sports.tres",
+	"res://resources/vehicles/truck.tres",
+	"res://resources/vehicles/drift_car.tres",
+]
+
+const UPGRADE_COSTS := [150, 350, 650]
+
+const WHEEL_STYLE_NAMES := ["Stock Silver", "Sport Gold", "Deep Dark"]
+const BODY_KIT_NAMES := ["Stock", "Street Lip", "GT Aero"]
+const QUALITY_NAMES := ["Low", "Medium", "High"]
+const CONTROL_NAMES := ["Buttons", "Tilt"]
+
+var coins := 500
+var selected_vehicle_id := "sedan"
+var unlocked_vehicles: Array[String] = ["sedan"]
+var best_drift_score := 0
+var best_jump_meters := 0.0
+
+# Settings
+var graphics_quality := 1      # 0=Low, 1=Medium, 2=High
+var sound_enabled := true
+var master_volume := 0.85      # 0..1
+var control_mode := 0          # 0=Buttons, 1=Tilt
+
+# Per-vehicle customization and upgrades keyed by vehicle id.
+var _paint_colors: Dictionary = {}
+var _wheel_styles: Dictionary = {}
+var _body_kits: Dictionary = {}
+var _upgrades: Dictionary = {} # id -> { "engine": int, "tires": int, "suspension": int }
+
+var _catalog: Array[VehicleData] = []
+var _catalog_by_id: Dictionary = {}
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_load_catalog()
+	load_game()
+	apply_global_settings()
+
+
+func _load_catalog() -> void:
+	_catalog.clear()
+	_catalog_by_id.clear()
+	for path in VEHICLE_PATHS:
+		var res := load(path) as VehicleData
+		if res != null:
+			_catalog.append(res)
+			_catalog_by_id[res.id] = res
+
+
+func get_vehicles() -> Array[VehicleData]:
+	return _catalog
+
+
+func get_vehicle(id: String) -> VehicleData:
+	if _catalog_by_id.has(id):
+		return _catalog_by_id[id]
+	if not _catalog.is_empty():
+		return _catalog[0]
+	return null
+
+
+func get_selected_vehicle() -> VehicleData:
+	return get_vehicle(selected_vehicle_id)
+
+
+func is_unlocked(id: String) -> bool:
+	return unlocked_vehicles.has(id)
+
+
+func unlock_vehicle(id: String) -> bool:
+	var v := get_vehicle(id)
+	if v == null or is_unlocked(id):
+		return false
+	if not spend_coins(v.price):
+		return false
+	unlocked_vehicles.append(id)
+	selected_vehicle_id = id
+	save_game()
+	garage_changed.emit()
+	return true
+
+
+func select_vehicle(id: String) -> void:
+	if not is_unlocked(id) or not _catalog_by_id.has(id):
+		return
+	selected_vehicle_id = id
+	save_game()
+	garage_changed.emit()
+
+
+func add_coins(amount: int) -> void:
+	if amount <= 0:
+		return
+	coins += amount
+	save_game()
+	coins_changed.emit(coins)
+
+
+func spend_coins(amount: int) -> bool:
+	if amount < 0 or coins < amount:
+		return false
+	coins -= amount
+	save_game()
+	coins_changed.emit(coins)
+	return true
+
+
+func record_drift_score(points: int) -> void:
+	if points > best_drift_score:
+		best_drift_score = points
+		save_game()
+
+
+func record_jump_distance(meters: float) -> void:
+	if meters > best_jump_meters:
+		best_jump_meters = meters
+		save_game()
+
+
+# --- Customization ----------------------------------------------------------
+
+func get_paint_color(id: String) -> Color:
+	if _paint_colors.has(id):
+		return _paint_colors[id]
+	var v := get_vehicle(id)
+	return v.default_color if v != null else Color(0.86, 0.22, 0.16)
+
+
+func set_paint_color(id: String, color: Color) -> void:
+	_paint_colors[id] = color
+	save_game()
+	garage_changed.emit()
+
+
+func get_wheel_style(id: String) -> int:
+	return int(_wheel_styles.get(id, 0))
+
+
+func set_wheel_style(id: String, style_idx: int) -> void:
+	_wheel_styles[id] = clampi(style_idx, 0, WHEEL_STYLE_NAMES.size() - 1)
+	save_game()
+	garage_changed.emit()
+
+
+func get_body_kit(id: String) -> int:
+	return int(_body_kits.get(id, 0))
+
+
+func set_body_kit(id: String, kit_idx: int) -> void:
+	_body_kits[id] = clampi(kit_idx, 0, BODY_KIT_NAMES.size() - 1)
+	save_game()
+	garage_changed.emit()
+
+
+# --- Upgrades ---------------------------------------------------------------
+
+func get_upgrade_level(id: String, stat: String) -> int:
+	if not _upgrades.has(id):
+		return 0
+	return int((_upgrades[id] as Dictionary).get(stat, 0))
+
+
+func get_upgrade_cost(id: String, stat: String) -> int:
+	var lvl := get_upgrade_level(id, stat)
+	if lvl >= MAX_UPGRADE_LEVEL:
+		return -1
+	return UPGRADE_COSTS[lvl]
+
+
+func buy_upgrade(id: String, stat: String) -> bool:
+	var cost := get_upgrade_cost(id, stat)
+	if cost < 0:
+		return false
+	if not spend_coins(cost):
+		return false
+	if not _upgrades.has(id):
+		_upgrades[id] = {"engine": 0, "tires": 0, "suspension": 0}
+	var entry: Dictionary = _upgrades[id]
+	entry[stat] = clampi(int(entry.get(stat, 0)) + 1, 0, MAX_UPGRADE_LEVEL)
+	_upgrades[id] = entry
+	save_game()
+	garage_changed.emit()
+	return true
+
+
+func get_vehicle_config(id: String) -> Dictionary:
+	return {
+		"data": get_vehicle(id),
+		"paint": get_paint_color(id),
+		"wheel_style": get_wheel_style(id),
+		"body_kit": get_body_kit(id),
+		"engine_lvl": get_upgrade_level(id, "engine"),
+		"tires_lvl": get_upgrade_level(id, "tires"),
+		"suspension_lvl": get_upgrade_level(id, "suspension"),
+	}
+
+
+# --- Settings ---------------------------------------------------------------
+
+func set_graphics_quality(level: int) -> void:
+	graphics_quality = clampi(level, 0, 2)
+	apply_global_settings()
+	save_game()
+	settings_changed.emit()
+
+
+func set_sound_enabled(enabled: bool) -> void:
+	sound_enabled = enabled
+	apply_global_settings()
+	save_game()
+	settings_changed.emit()
+
+
+func set_master_volume(vol: float) -> void:
+	master_volume = clampf(vol, 0.0, 1.0)
+	apply_global_settings()
+	save_game()
+	settings_changed.emit()
+
+
+func set_control_mode(mode: int) -> void:
+	control_mode = clampi(mode, 0, 1)
+	save_game()
+	settings_changed.emit()
+
+
+func apply_global_settings() -> void:
+	var master_idx := AudioServer.get_bus_index("Master")
+	if master_idx >= 0:
+		AudioServer.set_bus_mute(master_idx, not sound_enabled or master_volume <= 0.005)
+		var db := linear_to_db(maxf(master_volume, 0.001))
+		AudioServer.set_bus_volume_db(master_idx, db)
+
+	var vp := get_viewport()
+	if vp != null:
+		match graphics_quality:
+			0: # Low: fastest for budget Android GPUs
+				vp.msaa_3d = Viewport.MSAA_DISABLED
+				vp.scaling_3d_scale = 0.8
+			1: # Medium: balanced 60 FPS target
+				vp.msaa_3d = Viewport.MSAA_DISABLED
+				vp.scaling_3d_scale = 1.0
+			2: # High: crisp native resolution + 2x MSAA
+				vp.msaa_3d = Viewport.MSAA_2X
+				vp.scaling_3d_scale = 1.0
+
+
+# --- ConfigFile persistence -------------------------------------------------
+
+func save_game() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("progress", "coins", coins)
+	cfg.set_value("progress", "selected_vehicle", selected_vehicle_id)
+	cfg.set_value("progress", "unlocked_vehicles", unlocked_vehicles)
+	cfg.set_value("progress", "best_drift_score", best_drift_score)
+	cfg.set_value("progress", "best_jump_meters", best_jump_meters)
+
+	cfg.set_value("settings", "graphics_quality", graphics_quality)
+	cfg.set_value("settings", "sound_enabled", sound_enabled)
+	cfg.set_value("settings", "master_volume", master_volume)
+	cfg.set_value("settings", "control_mode", control_mode)
+
+	for v in _catalog:
+		var section := "vehicle_" + v.id
+		cfg.set_value(section, "paint", get_paint_color(v.id))
+		cfg.set_value(section, "wheel_style", get_wheel_style(v.id))
+		cfg.set_value(section, "body_kit", get_body_kit(v.id))
+		cfg.set_value(section, "engine", get_upgrade_level(v.id, "engine"))
+		cfg.set_value(section, "tires", get_upgrade_level(v.id, "tires"))
+		cfg.set_value(section, "suspension", get_upgrade_level(v.id, "suspension"))
+
+	cfg.save(SAVE_PATH)
+
+
+func load_game() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) != OK:
+		return
+
+	coins = int(cfg.get_value("progress", "coins", coins))
+	selected_vehicle_id = String(cfg.get_value("progress", "selected_vehicle", "sedan"))
+	var saved_unlocked: Variant = cfg.get_value("progress", "unlocked_vehicles", ["sedan"])
+	if saved_unlocked is Array:
+		unlocked_vehicles.clear()
+		for item in saved_unlocked:
+			unlocked_vehicles.append(String(item))
+	if unlocked_vehicles.is_empty():
+		unlocked_vehicles = ["sedan"]
+	if not is_unlocked(selected_vehicle_id):
+		selected_vehicle_id = unlocked_vehicles[0]
+
+	best_drift_score = int(cfg.get_value("progress", "best_drift_score", 0))
+	best_jump_meters = float(cfg.get_value("progress", "best_jump_meters", 0.0))
+
+	graphics_quality = clampi(int(cfg.get_value("settings", "graphics_quality", 1)), 0, 2)
+	sound_enabled = bool(cfg.get_value("settings", "sound_enabled", true))
+	master_volume = clampf(float(cfg.get_value("settings", "master_volume", 0.85)), 0.0, 1.0)
+	control_mode = clampi(int(cfg.get_value("settings", "control_mode", 0)), 0, 1)
+
+	for v in _catalog:
+		var section := "vehicle_" + v.id
+		if not cfg.has_section(section):
+			continue
+		var p: Variant = cfg.get_value(section, "paint", v.default_color)
+		if p is Color:
+			_paint_colors[v.id] = p
+		_wheel_styles[v.id] = int(cfg.get_value(section, "wheel_style", 0))
+		_body_kits[v.id] = int(cfg.get_value(section, "body_kit", 0))
+		_upgrades[v.id] = {
+			"engine": clampi(int(cfg.get_value(section, "engine", 0)), 0, MAX_UPGRADE_LEVEL),
+			"tires": clampi(int(cfg.get_value(section, "tires", 0)), 0, MAX_UPGRADE_LEVEL),
+			"suspension": clampi(int(cfg.get_value(section, "suspension", 0)), 0, MAX_UPGRADE_LEVEL),
+		}

@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="VehicleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_data.gd" id="1_vd"]
+
+[resource]
+script = ExtResource("1_vd")
+id = "sedan"
+display_name = "City Sedan"
+description = "Balanced starter car. Stable handling and smooth drift entry."
+price = 0
+default_color = Color(0.86, 0.22, 0.16, 1)
+body_size = Vector3(1.9, 0.56, 4.36)
+cabin_size = Vector3(1.62, 0.46, 2)
+cabin_offset = Vector3(0, 1.31, -0.25)
+body_y = 0.78
+has_spoiler = false
+wheel_radius = 0.38
+wheel_width = 0.28
+mass = 1200.0
+center_of_mass_y = 0.38
+max_engine_force = 3000.0
+reverse_force = 1700.0
+top_speed_kmh = 165.0
+brake_force = 80.0
+handbrake_force = 150.0
+front_friction = 3.0
+rear_friction = 3.3
+drift_rear_friction = 1.15
+suspension_stiffness = 42.0
+suspension_travel = 0.24
+wheel_rest_length = 0.3
+roll_influence = 0.08
+drift_score_bonus = 1.0
