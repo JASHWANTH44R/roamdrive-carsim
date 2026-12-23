@@ -1,7 +1,9 @@
 extends VehicleBody3D
 class_name SimCar
-## Full driving core (Stages 1–6) + Extreme Desert Off-Road Physics + GTA Vehicle Systems.
-## Powered by the Audi R8 3D model (r8.fbx).
+## Heavy-Desert Military Vehicle Physics Controller.
+## Supports all 14 Military Vehicles (4x4, 6x6, 8x8) built dynamically via
+## MilitaryVehicleBuilder with realistic mass, torque, deep sand traction,
+## heavy braking, armor durability, diesel engine pitch, indicators & destruction.
 
 signal respawned
 signal drift_banked(points: int, combo: int, is_new_best: bool)
@@ -14,30 +16,29 @@ const DAMAGE_SHADER := preload("res://shaders/car_damage.gdshader")
 const GEAR_THRESHOLDS := [0.0, 0.16, 0.30, 0.46, 0.63, 0.82, 1.05]
 const MANUAL_SPEED_CAPS := [0.22, 0.36, 0.52, 0.70, 0.86, 1.00]
 const MANUAL_TORQUE_MULTS := [1.55, 1.32, 1.15, 1.00, 0.88, 0.78]
-const R8_TARGET_LENGTH_M := 4.424
 
 @export_group("Engine and brakes")
-@export var max_engine_force := 3200.0
-@export var reverse_force := 1800.0
-@export var top_speed_kmh := 172.0
+@export var max_engine_force := 5200.0
+@export var reverse_force := 2600.0
+@export var top_speed_kmh := 148.0
 @export var power_taper_start := 0.72
-@export var brake_force := 84.0
-@export var handbrake_force := 150.0
+@export var brake_force := 115.0
+@export var handbrake_force := 230.0
 
 @export_group("Steering")
-@export var low_speed_steer_deg := 22.0
-@export var high_speed_steer_deg := 6.5
-@export var steer_speed_deg := 130.0
+@export var low_speed_steer_deg := 26.0
+@export var high_speed_steer_deg := 7.5
+@export var steer_speed_deg := 118.0
 @export var high_speed_steer_factor := 0.65
 @export var steer_return_factor := 1.55
 
 @export_group("Drift")
-@export var drift_rear_friction := 1.15
+@export var drift_rear_friction := 1.35
 @export var drift_friction_drop_rate := 12.0
 @export var drift_friction_recover_rate := 4.5
-@export var drift_throttle_factor := 0.74
+@export var drift_throttle_factor := 0.76
 @export var drift_handbrake_brake_factor := 0.32
-@export var drift_max_yaw_rate := 2.85
+@export var drift_max_yaw_rate := 2.65
 @export var drift_min_speed_kmh := 22.0
 @export var drift_min_angle_deg := 14.0
 @export var drift_max_angle_deg := 105.0
@@ -47,8 +48,8 @@ const R8_TARGET_LENGTH_M := 4.424
 @export var drift_grace_duration := 1.6
 
 @export_group("Aero and safety")
-@export var drag_coefficient := 0.42
-@export var downforce_coefficient := 0.45
+@export var drag_coefficient := 0.52
+@export var downforce_coefficient := 0.55
 @export var flip_reset_delay := 2.5
 @export var fall_reset_y := -45.0
 
@@ -56,8 +57,9 @@ const R8_TARGET_LENGTH_M := 4.424
 @onready var wheel_fr: VehicleWheel3D = $WheelFR
 @onready var wheel_rl: VehicleWheel3D = $WheelRL
 @onready var wheel_rr: VehicleWheel3D = $WheelRR
+@onready var body_shape: CollisionShape3D = $BodyShape
 @onready var body_visual: Node3D = $BodyVisual
-@onready var r8_model: Node3D = get_node_or_null("BodyVisual/R8Model")
+@onready var wheel_visuals_root: Node3D = $WheelVisuals
 @onready var smoke_rl: GPUParticles3D = get_node_or_null("SmokeRL")
 @onready var smoke_rr: GPUParticles3D = get_node_or_null("SmokeRR")
 @onready var car_audio: CarAudio = get_node_or_null("CarAudio")
@@ -65,7 +67,6 @@ const R8_TARGET_LENGTH_M := 4.424
 @onready var headlight_spot_l: SpotLight3D = get_node_or_null("HeadlightSpotL")
 @onready var headlight_spot_r: SpotLight3D = get_node_or_null("HeadlightSpotR")
 
-# --- Live input written by main.gd ------------------------------------------
 var touch_steer := 0.0
 var touch_throttle := 0.0
 var touch_brake := 0.0
@@ -74,20 +75,19 @@ var showcase_mode := false
 var is_destroyed := false
 var desert_world: DesertWorld = null
 
-# --- GTA Vehicle Function States --------------------------------------------
 var engine_running := true
-var awd_enabled := true          # 4WD ON by default for extreme desert off-roading
+var awd_enabled := true
 var diff_lock := false
 var drift_assist := false
-var gear_mode := "D"             # "P", "R", "N", "D", "M"
-var manual_gear := 1             # 1..6 when gear_mode == "M"
-var headlight_mode := 0          # 0=OFF, 1=LOW, 2=HIGH
-var indicator_mode := 0          # 0=OFF, -1=LEFT, 1=RIGHT, 2=HAZARD
+var gear_mode := "D"
+var manual_gear := 1
+var headlight_mode := 0
+var indicator_mode := 0
 var indicator_blink_on := false
 var horn_active := false
 var fuel := 100.0
+var armor_mult := 1.0
 
-# --- Public telemetry / state -----------------------------------------------
 var is_drifting := false
 var drift_angle_deg := 0.0
 var current_drift_points := 0.0
@@ -107,11 +107,11 @@ var current_surface := "sand"
 var _steer_angle := 0.0
 var _spawn_transform := Transform3D.IDENTITY
 var _flip_timer := 0.0
-var _wheel_rig: Array[Dictionary] = []
+var _extra_wheels: Array[Dictionary] = []
 
-var _base_front_friction := 3.0
-var _base_rear_friction := 3.3
-var _rear_friction := 3.3
+var _base_front_friction := 3.4
+var _base_rear_friction := 3.5
+var _rear_friction := 3.5
 var _drift_active_time := 0.0
 var _drift_grace_timer := 0.0
 
@@ -130,37 +130,36 @@ var _headlight_mat: StandardMaterial3D
 var _taillight_mat: StandardMaterial3D
 var _smoke_mat: StandardMaterial3D
 var _wreck_smoke: GPUParticles3D
-var _current_paint := Color(0.86, 0.22, 0.16, 1.0)
+var _current_paint := Color(0.76, 0.64, 0.42, 1.0)
 var _is_night := false
 
 
 func _ready() -> void:
 	_spawn_transform = global_transform
 
-	_apply_drivetrain()
-
 	_paint_shader_mat = ShaderMaterial.new()
 	_paint_shader_mat.shader = DAMAGE_SHADER
 	_paint_shader_mat.set_shader_parameter("paint_color", _current_paint)
+	_paint_shader_mat.set_shader_parameter("roughness_val", 0.44)
+	_paint_shader_mat.set_shader_parameter("metallic_val", 0.28)
 
-	_setup_r8_model()
+	_rim_mat = StandardMaterial3D.new()
+	_rim_mat.albedo_color = Color(0.20, 0.22, 0.20)
+	_rim_mat.metallic = 0.55
+	_rim_mat.roughness = 0.45
+
 	_init_dust_material()
 	_init_blinker_lights()
+	_apply_drivetrain()
 
 	if crash_system != null:
 		crash_system.set_body_material(_paint_shader_mat)
 		crash_system.damage_changed.connect(_on_damage_changed)
 
-	_wheel_rig = [
-		_make_wheel_entry(wheel_fl, "VisualFL", true),
-		_make_wheel_entry(wheel_fr, "VisualFR", true),
-		_make_wheel_entry(wheel_rl, "VisualRL", false),
-		_make_wheel_entry(wheel_rr, "VisualRR", false),
-	]
+	# Build default vehicle if caller doesn't call apply_vehicle_config immediately
+	if body_visual.get_child_count() == 0:
+		apply_vehicle_config(SaveManager.get_vehicle_config(SaveManager.selected_vehicle_id))
 
-	_base_front_friction = wheel_fl.wheel_friction_slip
-	_base_rear_friction = wheel_rl.wheel_friction_slip
-	_rear_friction = _base_rear_friction
 	_set_smoke_emitting(smoke_rl, false)
 	_set_smoke_emitting(smoke_rr, false)
 	_update_lights()
@@ -178,13 +177,13 @@ func _apply_drivetrain() -> void:
 
 
 func _init_blinker_lights() -> void:
-	for side_x: float in [0.85, -0.85]:
-		for end_z: float in [2.05, -2.05]:
+	for side_x: float in [1.05, -1.05]:
+		for end_z: float in [2.3, -2.3]:
 			var ol := OmniLight3D.new()
-			ol.position = Vector3(side_x, 0.72, end_z)
+			ol.position = Vector3(side_x, 0.95, end_z)
 			ol.light_color = Color(1.0, 0.62, 0.08)
-			ol.light_energy = 1.8
-			ol.omni_range = 3.2
+			ol.light_energy = 1.9
+			ol.omni_range = 3.5
 			ol.visible = false
 			add_child(ol)
 			if side_x > 0.0:
@@ -202,10 +201,9 @@ func _init_dust_material() -> void:
 			if smoke_rr != null:
 				smoke_rr.material_override = _smoke_mat
 
-	# Thick dark wreck fire/smoke plume shown when car is destroyed by bombs
 	_wreck_smoke = GPUParticles3D.new()
 	_wreck_smoke.name = "WreckSmoke"
-	_wreck_smoke.position = Vector3(0.0, 0.85, 1.1)
+	_wreck_smoke.position = Vector3(0.0, 1.4, 1.1)
 	_wreck_smoke.emitting = false
 	_wreck_smoke.amount = 24
 	_wreck_smoke.lifetime = 1.6
@@ -223,247 +221,14 @@ func _init_dust_material() -> void:
 	qmat.albedo_color = Color(0.12, 0.11, 0.11, 0.78)
 	qmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	var qm := QuadMesh.new()
-	qm.size = Vector2(2.2, 2.2)
+	qm.size = Vector2(2.4, 2.4)
 	qm.material = qmat
 	_wreck_smoke.draw_pass_1 = qm
 	add_child(_wreck_smoke)
 
 
-func _setup_r8_model() -> void:
-	if r8_model == null:
-		return
-
-	var total_aabb := _get_aabb_in_root(r8_model, r8_model)
-	if total_aabb.size.z <= 0.0001:
-		return
-
-	var s := R8_TARGET_LENGTH_M / total_aabb.size.z
-	var raw_center := total_aabb.get_center()
-	var center_offset := Vector3(raw_center.x, total_aabb.position.y, raw_center.z)
-
-	_paint_shader_mat.set_shader_parameter("mesh_center", raw_center)
-
-	r8_model.scale = Vector3(s, s, s)
-	r8_model.position = -center_offset * s
-
-	var wheel_specs := [
-		{"group": "Group2", "caliper": "Group4", "wheel": wheel_fl, "visual": "VisualFL", "smoke": smoke_rl},
-		{"group": "Group169", "caliper": "Group171", "wheel": wheel_fr, "visual": "VisualFR", "smoke": null},
-		{"group": "Group11", "caliper": "Group13", "wheel": wheel_rl, "visual": "VisualRL", "smoke": null},
-		{"group": "Group178", "caliper": "Group180", "wheel": wheel_rr, "visual": "VisualRR", "smoke": smoke_rr},
-	]
-
-	for spec in wheel_specs:
-		var wg := r8_model.find_child(String(spec["group"]), true, false) as Node3D
-		var visual := get_node_or_null("WheelVisuals/" + String(spec["visual"])) as Node3D
-		var phys_wheel: VehicleWheel3D = spec["wheel"]
-		if wg == null or visual == null or phys_wheel == null:
-			continue
-
-		var spin := visual.get_node_or_null("Spin") as Node3D
-		var tyre_mesh := _find_mesh_by_material(wg, "tyre")
-		var tyre_aabb := _get_aabb_in_root(tyre_mesh if tyre_mesh != null else wg, r8_model)
-		var wheel_center_raw := tyre_aabb.get_center()
-		var wheel_radius_m := clampf(tyre_aabb.size.y * 0.5 * s, 0.25, 0.45)
-		var mount_m := (wheel_center_raw - center_offset) * s
-
-		# Off-road desert clearance: prevent front tires from clipping up into R8 fenders
-		phys_wheel.wheel_radius = wheel_radius_m
-		phys_wheel.wheel_rest_length = 0.25
-		phys_wheel.suspension_travel = 0.16
-		var side_pad := 0.025 if mount_m.x > 0.0 else -0.025
-		phys_wheel.position = Vector3(mount_m.x + side_pad, mount_m.y + phys_wheel.wheel_rest_length, mount_m.z)
-		visual.position = Vector3(mount_m.x + side_pad, mount_m.y, mount_m.z)
-
-		var smoke_node: GPUParticles3D = spec["smoke"]
-		if smoke_node != null:
-			smoke_node.position = Vector3(mount_m.x, 0.06, mount_m.z)
-
-		var cal := wg.find_child(String(spec["caliper"]), true, false) as Node3D
-		if cal != null:
-			var cal_rel := _get_relative_transform(cal, r8_model)
-			var cal_pivot := Node3D.new()
-			cal_pivot.name = "CaliperPivot"
-			cal_pivot.scale = Vector3(s, s, s)
-			cal_pivot.position = -wheel_center_raw * s
-			visual.add_child(cal_pivot)
-			cal.get_parent().remove_child(cal)
-			cal_pivot.add_child(cal)
-			cal.transform = cal_rel
-
-		if spin != null:
-			var wg_rel := _get_relative_transform(wg, r8_model)
-			var spin_pivot := Node3D.new()
-			spin_pivot.name = "WheelMeshPivot"
-			spin_pivot.scale = Vector3(s, s, s)
-			spin_pivot.position = -wheel_center_raw * s
-			spin.add_child(spin_pivot)
-			wg.get_parent().remove_child(wg)
-			spin_pivot.add_child(wg)
-			wg.transform = wg_rel
-
-	_setup_r8_materials()
-
-
-func _setup_r8_materials() -> void:
-	_rim_mat = StandardMaterial3D.new()
-	_rim_mat.albedo_color = Color(0.82, 0.84, 0.88)
-	_rim_mat.metallic = 0.72
-	_rim_mat.roughness = 0.24
-
-	_headlight_mat = StandardMaterial3D.new()
-	_headlight_mat.albedo_color = Color(1.0, 0.97, 0.88)
-	_headlight_mat.emission_enabled = true
-	_headlight_mat.emission = Color(1.0, 0.95, 0.82)
-	_headlight_mat.emission_energy_multiplier = 1.4
-
-	_taillight_mat = StandardMaterial3D.new()
-	_taillight_mat.albedo_color = Color(0.88, 0.08, 0.06)
-	_taillight_mat.emission_enabled = true
-	_taillight_mat.emission = Color(1.0, 0.08, 0.05)
-	_taillight_mat.emission_energy_multiplier = 1.5
-
-	var tyre_mat := StandardMaterial3D.new()
-	tyre_mat.albedo_color = Color(0.05, 0.05, 0.06)
-	tyre_mat.roughness = 0.88
-
-	var glass_win_mat := StandardMaterial3D.new()
-	glass_win_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass_win_mat.albedo_color = Color(0.05, 0.08, 0.13, 0.76)
-	glass_win_mat.metallic = 0.35
-	glass_win_mat.roughness = 0.08
-
-	var glass_lamp_mat := StandardMaterial3D.new()
-	glass_lamp_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass_lamp_mat.albedo_color = Color(0.86, 0.92, 0.98, 0.30)
-	glass_lamp_mat.roughness = 0.08
-
-	var chrome_mat := StandardMaterial3D.new()
-	chrome_mat.albedo_color = Color(0.86, 0.88, 0.90)
-	chrome_mat.metallic = 0.88
-	chrome_mat.roughness = 0.16
-
-	var gloss_black_mat := StandardMaterial3D.new()
-	gloss_black_mat.albedo_color = Color(0.07, 0.07, 0.09)
-	gloss_black_mat.metallic = 0.18
-	gloss_black_mat.roughness = 0.18
-
-	var roots: Array[Node] = []
-	if body_visual != null:
-		roots.append(body_visual)
-	var wv := get_node_or_null("WheelVisuals")
-	if wv != null:
-		roots.append(wv)
-
-	for root in roots:
-		var stack: Array[Node] = [root]
-		while not stack.is_empty():
-			var cur: Node = stack.pop_back()
-			if cur is MeshInstance3D:
-				var mi := cur as MeshInstance3D
-				if mi.mesh != null:
-					for idx in range(mi.mesh.get_surface_count()):
-						var mat := mi.get_active_material(idx)
-						var mname := mat.resource_name.to_lower() if mat != null else ""
-						if mname == "":
-							mname = mi.mesh.surface_get_name(idx).to_lower()
-						if mname.contains("body_color"):
-							mi.set_surface_override_material(idx, _paint_shader_mat)
-						elif mname.contains("rims_1"):
-							mi.set_surface_override_material(idx, _rim_mat)
-							mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-						elif mname.contains("tyre"):
-							mi.set_surface_override_material(idx, tyre_mat)
-						elif mname.contains("glass_window"):
-							mi.set_surface_override_material(idx, glass_win_mat)
-							mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-						elif mname.contains("glass_lamp") or mname.contains("glass_projector"):
-							mi.set_surface_override_material(idx, glass_lamp_mat)
-							mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-						elif mname == "light":
-							mi.set_surface_override_material(idx, _headlight_mat)
-							mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-						elif mname.contains("tail_light"):
-							mi.set_surface_override_material(idx, _taillight_mat)
-							mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-						elif mname.contains("chrome"):
-							mi.set_surface_override_material(idx, chrome_mat)
-							mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-						elif mname.contains("black_gloss"):
-							mi.set_surface_override_material(idx, gloss_black_mat)
-							mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-						elif mname.contains("interior") or mname.contains("metal_") or mname.contains("trim") or mname.contains("grille"):
-							mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			for ch in cur.get_children():
-				stack.append(ch)
-
-
-func _find_mesh_by_material(node: Node, mat_substr: String) -> MeshInstance3D:
-	var stack: Array[Node] = [node]
-	while not stack.is_empty():
-		var cur: Node = stack.pop_back()
-		if cur is MeshInstance3D:
-			var mi := cur as MeshInstance3D
-			if mi.mesh != null:
-				for idx in range(mi.mesh.get_surface_count()):
-					var mat := mi.get_active_material(idx)
-					var mname := mat.resource_name.to_lower() if mat != null else ""
-					if mname == "":
-						mname = mi.mesh.surface_get_name(idx).to_lower()
-					if mname.contains(mat_substr):
-						return mi
-		for ch in cur.get_children():
-			stack.append(ch)
-	return null
-
-
-func _get_relative_transform(node: Node3D, ancestor: Node3D) -> Transform3D:
-	var xform := Transform3D.IDENTITY
-	var cur: Node = node
-	while cur != null and cur != ancestor:
-		if cur is Node3D:
-			xform = (cur as Node3D).transform * xform
-		cur = cur.get_parent()
-	return xform
-
-
-func _get_aabb_in_root(node: Node3D, root: Node3D) -> AABB:
-	var result := AABB()
-	var has_box := false
-	var stack: Array[Node] = [node]
-	while not stack.is_empty():
-		var cur: Node = stack.pop_back()
-		if cur is MeshInstance3D:
-			var mi := cur as MeshInstance3D
-			if mi.mesh != null:
-				var rel := _get_relative_transform(mi, root)
-				var box := rel * mi.mesh.get_aabb()
-				if not has_box:
-					result = box
-					has_box = true
-				else:
-					result = result.merge(box)
-		for ch in cur.get_children():
-			stack.append(ch)
-	return result
-
-
-func _make_wheel_entry(wheel: VehicleWheel3D, visual_name: String, steers: bool) -> Dictionary:
-	var visual := get_node_or_null("WheelVisuals/" + visual_name) as Node3D
-	var spin: Node3D = null
-	if visual != null:
-		spin = visual.get_node_or_null("Spin") as Node3D
-	return {
-		"wheel": wheel,
-		"mount": wheel.position,
-		"visual": visual,
-		"spin": spin,
-		"steers": steers,
-	}
-
-
 # ----------------------------------------------------------------------------
-# Vehicle Config & GTA Controls API
+# Rebuild 3D Military Vehicle + Physics Tuning (4x4 / 6x6 / 8x8)
 # ----------------------------------------------------------------------------
 
 func apply_vehicle_config(cfg: Dictionary) -> void:
@@ -477,15 +242,20 @@ func apply_vehicle_config(cfg: Dictionary) -> void:
 	var tire_lvl: int = int(cfg.get("tires_lvl", 0))
 	var susp_lvl: int = int(cfg.get("suspension_lvl", 0))
 
+	# 1. Physics tuning & upgrades
 	mass = data.mass
-	center_of_mass = Vector3(0.0, maxf(0.24, data.center_of_mass_y - susp_lvl * 0.025), 0.0)
+	armor_mult = data.armor_mult
+	center_of_mass = Vector3(0.0, maxf(0.28, data.center_of_mass_y - susp_lvl * 0.02), 0.0)
 	max_engine_force = data.max_engine_force * (1.0 + eng_lvl * 0.14)
 	reverse_force = data.reverse_force * (1.0 + eng_lvl * 0.10)
 	top_speed_kmh = data.top_speed_kmh * (1.0 + eng_lvl * 0.07)
 	brake_force = data.brake_force * (1.0 + tire_lvl * 0.10)
 	handbrake_force = data.handbrake_force
-	drift_rear_friction = maxf(0.65, data.drift_rear_friction - tire_lvl * 0.04)
+	low_speed_steer_deg = data.low_speed_steer_deg
+	steer_speed_deg = data.steer_speed_deg
+	drift_rear_friction = maxf(0.75, data.drift_rear_friction - tire_lvl * 0.04)
 	vehicle_drift_bonus = data.drift_score_bonus
+	awd_enabled = data.awd_default
 
 	_base_front_friction = data.front_friction * (1.0 + tire_lvl * 0.09)
 	_base_rear_friction = data.rear_friction * (1.0 + tire_lvl * 0.09)
@@ -495,14 +265,68 @@ func apply_vehicle_config(cfg: Dictionary) -> void:
 	wheel_rr.wheel_friction_slip = _base_rear_friction
 	_rear_friction = _base_rear_friction
 
+	var half_wb := data.wheelbase_len * 0.5
 	var stiff := data.suspension_stiffness * (1.0 + susp_lvl * 0.12)
-	var roll := maxf(0.03, data.roll_influence - susp_lvl * 0.012)
+	var roll := maxf(0.03, data.roll_influence - susp_lvl * 0.01)
+	var max_f := maxf(18000.0, data.mass * 14.0)
+
+	wheel_fl.position = Vector3(data.track_half_w, data.wheel_radius + data.wheel_rest_length, half_wb)
+	wheel_fr.position = Vector3(-data.track_half_w, data.wheel_radius + data.wheel_rest_length, half_wb)
+	wheel_rl.position = Vector3(data.track_half_w, data.wheel_radius + data.wheel_rest_length, -half_wb)
+	wheel_rr.position = Vector3(-data.track_half_w, data.wheel_radius + data.wheel_rest_length, -half_wb)
+
 	for w: VehicleWheel3D in [wheel_fl, wheel_fr, wheel_rl, wheel_rr]:
+		w.wheel_radius = data.wheel_radius
+		w.wheel_rest_length = data.wheel_rest_length
+		w.suspension_travel = data.suspension_travel
 		w.suspension_stiffness = stiff
+		w.suspension_max_force = max_f
 		w.wheel_roll_influence = roll
+
+	_apply_drivetrain()
+
+	if body_shape != null:
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(data.chassis_width * 0.96, data.chassis_height + 0.35, data.chassis_length * 0.96)
+		body_shape.shape = bs
+		body_shape.position = Vector3(0.0, data.collider_y, 0.0)
+
+	if headlight_spot_l != null:
+		headlight_spot_l.position = Vector3(data.chassis_width * 0.34, data.wheel_radius + 0.68, data.chassis_length * 0.52)
+	if headlight_spot_r != null:
+		headlight_spot_r.position = Vector3(-data.chassis_width * 0.34, data.wheel_radius + 0.68, data.chassis_length * 0.52)
+	if smoke_rl != null:
+		smoke_rl.position = Vector3(data.track_half_w, 0.08, -half_wb)
+	if smoke_rr != null:
+		smoke_rr.position = Vector3(-data.track_half_w, 0.08, -half_wb)
+
+	if car_audio != null:
+		car_audio.set_engine_pitch_multiplier(data.engine_pitch_mult)
+
+	# 2. Rebuild procedural 3D military body & multi-axle wheels
+	for ch in body_visual.get_children():
+		body_visual.remove_child(ch)
+		ch.queue_free()
+	for ch in wheel_visuals_root.get_children():
+		wheel_visuals_root.remove_child(ch)
+		ch.queue_free()
+	_extra_wheels.clear()
 
 	set_paint_color(paint)
 	set_wheel_style(wheel_style)
+
+	var built := MilitaryVehicleBuilder.build_vehicle(data, _paint_shader_mat, _rim_mat)
+	var body_root: Node3D = built["body_root"]
+	body_visual.add_child(body_root)
+	_headlight_mat = built["headlight_mat"]
+	_taillight_mat = built["taillight_mat"]
+
+	_extra_wheels = built["wheels"]
+	for ew in _extra_wheels:
+		var wn: Node3D = ew["node"]
+		wheel_visuals_root.add_child(wn)
+
+	_update_lights()
 
 
 func set_paint_color(color: Color) -> void:
@@ -515,15 +339,15 @@ func set_wheel_style(style_idx: int) -> void:
 	if _rim_mat == null:
 		return
 	match style_idx:
-		1:
-			_rim_mat.albedo_color = Color(0.95, 0.74, 0.22)
-			_rim_mat.metallic = 0.80
-		2:
-			_rim_mat.albedo_color = Color(0.14, 0.15, 0.18)
+		1: # Desert Tan
+			_rim_mat.albedo_color = Color(0.68, 0.58, 0.38)
+			_rim_mat.metallic = 0.35
+		2: # Steel Silver
+			_rim_mat.albedo_color = Color(0.76, 0.78, 0.82)
 			_rim_mat.metallic = 0.72
-		_:
-			_rim_mat.albedo_color = Color(0.82, 0.84, 0.88)
-			_rim_mat.metallic = 0.72
+		_: # Tactical Dark
+			_rim_mat.albedo_color = Color(0.18, 0.20, 0.18)
+			_rim_mat.metallic = 0.52
 
 
 func set_showcase_mode(enabled: bool) -> void:
@@ -551,10 +375,7 @@ func set_drift_assist(enabled: bool) -> void:
 
 
 func set_engine_running(running: bool) -> void:
-	if fuel <= 0.1:
-		engine_running = false
-	else:
-		engine_running = running
+	engine_running = running if fuel > 0.1 else false
 
 
 func set_gear_mode(mode: String) -> void:
@@ -605,11 +426,11 @@ func _update_lights() -> void:
 	for spot: SpotLight3D in [headlight_spot_l, headlight_spot_r]:
 		if spot != null:
 			spot.visible = on
-			spot.light_energy = 5.2 if high else 2.8
-			spot.spot_range = 78.0 if high else 40.0
-			spot.spot_angle = 40.0 if high else 33.0
+			spot.light_energy = 5.4 if high else 3.0
+			spot.spot_range = 82.0 if high else 42.0
+			spot.spot_angle = 42.0 if high else 35.0
 	if _headlight_mat != null:
-		_headlight_mat.emission_energy_multiplier = 4.5 if high else (2.8 if on else 0.9)
+		_headlight_mat.emission_energy_multiplier = 4.6 if high else (2.8 if on else 0.9)
 
 
 func _sync_blinker_lights() -> void:
@@ -635,11 +456,12 @@ func apply_blast_damage(dmg: float, blast_center: Vector3, impulse: Vector3) -> 
 	apply_central_impulse(impulse)
 	if is_destroyed:
 		return
-	if crash_system != null and dmg > 0.5:
+	var scaled_dmg := dmg * armor_mult
+	if crash_system != null and scaled_dmg > 0.5:
 		var hit_dir := (blast_center - global_position).normalized()
 		if hit_dir.length_squared() < 0.01:
 			hit_dir = Vector3.UP
-		crash_system.apply_external_damage(dmg, global_position + Vector3(0.0, 0.7, 0.0), hit_dir)
+		crash_system.apply_external_damage(scaled_dmg, global_position + Vector3(0.0, 1.0, 0.0), hit_dir)
 		if crash_system.health <= 0.0:
 			destroy_vehicle()
 
@@ -651,8 +473,7 @@ func destroy_vehicle() -> void:
 	engine_running = false
 	engine_force = 0.0
 	set_horn(false)
-	for entry in _wheel_rig:
-		var w: VehicleWheel3D = entry["wheel"]
+	for w: VehicleWheel3D in [wheel_fl, wheel_fr, wheel_rl, wheel_rr]:
 		w.brake = handbrake_force
 	if _wreck_smoke != null:
 		_wreck_smoke.emitting = true
@@ -666,10 +487,6 @@ func recover_nearest_road() -> void:
 		reset_to(Transform3D(global_transform.basis, global_position))
 	respawned.emit()
 
-
-# ----------------------------------------------------------------------------
-# Public Telemetry & Reset
-# ----------------------------------------------------------------------------
 
 func set_touch_input(steer: float, throttle: float, brake: float, handbrake: bool) -> void:
 	touch_steer = clampf(steer, -1.0, 1.0)
@@ -700,7 +517,7 @@ func reset_to(xform: Transform3D) -> void:
 	var yaw_basis := Basis.IDENTITY
 	if fwd.length_squared() > 0.0001:
 		yaw_basis = Basis.looking_at(-fwd.normalized(), Vector3.UP)
-	global_transform = Transform3D(yaw_basis, xform.origin + Vector3(0.0, 0.45, 0.0))
+	global_transform = Transform3D(yaw_basis, xform.origin + Vector3(0.0, 0.55, 0.0))
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	_steer_angle = 0.0
@@ -709,8 +526,7 @@ func reset_to(xform: Transform3D) -> void:
 	_rear_friction = _base_rear_friction
 	wheel_rl.wheel_friction_slip = _base_rear_friction
 	wheel_rr.wheel_friction_slip = _base_rear_friction
-	for entry in _wheel_rig:
-		var w: VehicleWheel3D = entry["wheel"]
+	for w: VehicleWheel3D in [wheel_fl, wheel_fr, wheel_rl, wheel_rr]:
 		w.brake = 0.0
 	_flip_timer = 0.0
 	_airborne = false
@@ -733,10 +549,6 @@ func _on_damage_changed(new_health: float) -> void:
 		destroy_vehicle()
 
 
-# ----------------------------------------------------------------------------
-# Driving loop + Terrain Physics
-# ----------------------------------------------------------------------------
-
 func _physics_process(delta: float) -> void:
 	if showcase_mode:
 		return
@@ -748,7 +560,6 @@ func _physics_process(delta: float) -> void:
 			car_audio.update_audio(delta, 0.0, 0.0, 0.0, 0.0, false)
 		return
 
-	# Indicator blinking timer
 	if indicator_mode != 0:
 		_blink_timer += delta
 		if _blink_timer >= 0.42:
@@ -775,7 +586,6 @@ func _physics_process(delta: float) -> void:
 	var speed := linear_velocity.length()
 	var speed_kmh := speed * 3.6
 
-	# Terrain physics query
 	var grip_mult := 1.0
 	var surface_drag := 0.0
 	var low_grav := false
@@ -792,7 +602,6 @@ func _physics_process(delta: float) -> void:
 	if diff_lock:
 		grip_mult *= 1.18
 
-	# Steering (slightly wider lock under diff lock)
 	var speed_t := clampf(speed / top_mps, 0.0, 1.0)
 	var max_steer := deg_to_rad(lerpf(low_speed_steer_deg, high_speed_steer_deg, sqrt(speed_t)))
 	if diff_lock:
@@ -804,7 +613,6 @@ func _physics_process(delta: float) -> void:
 	_steer_angle = move_toward(_steer_angle, target_angle, steer_rate * delta)
 	steering = _steer_angle
 
-	# Grip + drift mode
 	wheel_fl.wheel_friction_slip = _base_front_friction * grip_mult
 	wheel_fr.wheel_friction_slip = _base_front_friction * grip_mult
 	var drift_grip := drift_rear_friction if (handbrake or drift_assist) else _base_rear_friction
@@ -814,20 +622,16 @@ func _physics_process(delta: float) -> void:
 	wheel_rl.wheel_friction_slip = _rear_friction
 	wheel_rr.wheel_friction_slip = _rear_friction
 
-	# Fuel consumption
 	if engine_running and fuel > 0.0:
-		var burn := (0.012 + 0.14 * throttle) * delta
-		fuel = maxf(0.0, fuel - burn)
+		fuel = maxf(0.0, fuel - (0.010 + 0.11 * throttle) * delta)
 		fuel_changed.emit(fuel)
 		if fuel <= 0.01:
 			engine_running = false
 
-	# Engine, gear mode (P/R/N/D/M), brake, handbrake
 	var drive := 0.0
 	var foot_brake := brake_force * brake_in
 	var active_power := max_engine_force * (1.24 if diff_lock else 1.0)
 	if awd_enabled:
-		# Split force slightly across 4 driven wheels so total acceleration stays balanced
 		active_power *= 0.62
 
 	if engine_running:
@@ -848,7 +652,7 @@ func _physics_process(delta: float) -> void:
 					var g_mult: float = float(MANUAL_TORQUE_MULTS[g_idx])
 					var ratio := clampf(fwd_speed / maxf(g_cap, 1.0), 0.0, 1.0)
 					drive = active_power * g_mult * (1.0 - smoothstep(0.72, 1.0, ratio)) * throttle
-			_: # "D" automatic
+			_:
 				if throttle > 0.001:
 					if fwd_speed < -1.0:
 						foot_brake = maxf(foot_brake, brake_force * throttle)
@@ -879,18 +683,17 @@ func _physics_process(delta: float) -> void:
 		var braking_now := foot_brake > 1.0 or handbrake or gear_mode == "P"
 		_taillight_mat.emission_energy_multiplier = 3.6 if braking_now else (2.2 if _is_night else 1.2)
 
-	# Aero + sand rolling resistance + sandstorm wind + lunar low-grav hangtime
 	var planar := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
 	var planar_speed := planar.length()
 	if planar_speed > 0.05:
 		apply_central_force(-planar * (drag_coefficient * planar_speed))
 		if surface_drag > 0.0 and (wheel_rl.is_in_contact() or wheel_rr.is_in_contact()):
-			apply_central_force(-planar.normalized() * (surface_drag * mass * 0.65))
+			apply_central_force(-planar.normalized() * (surface_drag * mass * 0.50))
 	var downforce := downforce_coefficient * planar_speed * planar_speed
 	if downforce > 0.0:
 		apply_central_force(-global_transform.basis.y.normalized() * downforce)
 	if desert_world != null and desert_world.storm_intensity > 0.1:
-		apply_central_force(desert_world.wind_vector * (mass * 0.06))
+		apply_central_force(desert_world.wind_vector * (mass * 0.05))
 	if low_grav and _airborne:
 		apply_central_force(Vector3.UP * (mass * 2.8))
 
@@ -924,10 +727,8 @@ func _physics_process(delta: float) -> void:
 
 func _update_jump_tracking(delta: float) -> void:
 	var any_grounded := (
-		wheel_fl.is_in_contact()
-		or wheel_fr.is_in_contact()
-		or wheel_rl.is_in_contact()
-		or wheel_rr.is_in_contact()
+		wheel_fl.is_in_contact() or wheel_fr.is_in_contact()
+		or wheel_rl.is_in_contact() or wheel_rr.is_in_contact()
 	)
 	if not any_grounded:
 		if not _airborne:
@@ -937,10 +738,7 @@ func _update_jump_tracking(delta: float) -> void:
 		_air_time += delta
 	elif _airborne:
 		if _air_time >= 0.45:
-			var flat_dist := Vector2(
-				global_position.x - _takeoff_pos.x,
-				global_position.z - _takeoff_pos.z
-			).length()
+			var flat_dist := Vector2(global_position.x - _takeoff_pos.x, global_position.z - _takeoff_pos.z).length()
 			if flat_dist >= 6.0:
 				var is_best := flat_dist > _best_jump_m
 				if is_best:
@@ -950,13 +748,7 @@ func _update_jump_tracking(delta: float) -> void:
 		_air_time = 0.0
 
 
-func _update_drift_state(
-	delta: float,
-	fwd_speed: float,
-	speed_kmh: float,
-	handbrake: bool,
-	planar_vel: Vector3
-) -> void:
+func _update_drift_state(delta: float, fwd_speed: float, speed_kmh: float, handbrake: bool, planar_vel: Vector3) -> void:
 	var rear_grounded := wheel_rl.is_in_contact() or wheel_rr.is_in_contact()
 	var fwd_flat := Vector3(global_transform.basis.z.x, 0.0, global_transform.basis.z.z)
 	if fwd_flat.length_squared() > 0.0001 and planar_vel.length_squared() > 1.0:
@@ -965,45 +757,30 @@ func _update_drift_state(
 		drift_angle_deg = 0.0
 
 	is_drifting = (
-		rear_grounded
-		and fwd_speed > 2.0
-		and speed_kmh >= drift_min_speed_kmh
-		and drift_angle_deg >= drift_min_angle_deg
-		and drift_angle_deg <= drift_max_angle_deg
+		rear_grounded and fwd_speed > 2.0 and speed_kmh >= drift_min_speed_kmh
+		and drift_angle_deg >= drift_min_angle_deg and drift_angle_deg <= drift_max_angle_deg
 	)
 
-	var angle_skid := 0.0
-	if rear_grounded and speed_kmh >= 14.0 and fwd_speed > 1.0:
-		angle_skid = clampf((drift_angle_deg - 10.0) / 38.0, 0.0, 1.0)
-	var handbrake_skid := 0.0
-	if rear_grounded and handbrake and speed_kmh >= 10.0:
-		handbrake_skid = clampf((speed_kmh - 10.0) / 45.0, 0.0, 1.0)
-	skid_intensity = maxf(angle_skid, handbrake_skid)
+	var angle_skid := clampf((drift_angle_deg - 10.0) / 38.0, 0.0, 1.0) if (rear_grounded and speed_kmh >= 14.0 and fwd_speed > 1.0) else 0.0
+	var hb_skid := clampf((speed_kmh - 10.0) / 45.0, 0.0, 1.0) if (rear_grounded and handbrake and speed_kmh >= 10.0) else 0.0
+	skid_intensity = maxf(angle_skid, hb_skid)
 
 	if is_drifting:
 		_drift_active_time += delta
 		_drift_grace_timer = drift_grace_duration
 		drift_combo = mini(1 + int(_drift_active_time / maxf(drift_combo_step_sec, 0.5)), drift_max_combo)
-		var angle_factor := clampf(drift_angle_deg / 35.0, 0.45, 2.2)
-		var speed_factor := clampf(speed_kmh / 75.0, 0.4, 2.0)
 		current_drift_points += (
 			drift_score_per_sec
-			* angle_factor
-			* speed_factor
-			* drift_zone_multiplier
-			* vehicle_drift_bonus
-			* delta
+			* clampf(drift_angle_deg / 35.0, 0.45, 2.2)
+			* clampf(speed_kmh / 75.0, 0.4, 2.0)
+			* drift_zone_multiplier * vehicle_drift_bonus * delta
 		)
 	elif current_drift_points > 0.0:
 		_drift_grace_timer -= delta
 		if _drift_grace_timer <= 0.0:
 			_bank_drift()
 
-	drift_grace_ratio = (
-		clampf(_drift_grace_timer / maxf(drift_grace_duration, 0.1), 0.0, 1.0)
-		if current_drift_points > 0.0
-		else 0.0
-	)
+	drift_grace_ratio = clampf(_drift_grace_timer / maxf(drift_grace_duration, 0.1), 0.0, 1.0) if current_drift_points > 0.0 else 0.0
 
 
 func _bank_drift() -> void:
@@ -1037,11 +814,7 @@ func _update_dust_and_tracks(handbrake: bool, speed_kmh: float) -> void:
 			_:
 				_smoke_mat.albedo_color = Color(0.92, 0.92, 0.94, 0.68)
 
-	var kicking_dust := (
-		is_drifting
-		or (handbrake and speed_kmh >= 12.0)
-		or ((current_surface == "sand" or current_surface == "moon") and speed_kmh >= 24.0)
-	)
+	var kicking_dust := is_drifting or (handbrake and speed_kmh >= 12.0) or ((current_surface == "sand" or current_surface == "moon") and speed_kmh >= 22.0)
 	_update_single_smoke(smoke_rl, wheel_rl, kicking_dust)
 	_update_single_smoke(smoke_rr, wheel_rr, kicking_dust)
 
@@ -1058,7 +831,7 @@ func _update_single_smoke(particles: GPUParticles3D, wheel: VehicleWheel3D, emit
 		return
 	var active := emit and wheel.is_in_contact()
 	if active:
-		particles.global_position = wheel.get_contact_point() + Vector3(0.0, 0.06, 0.0)
+		particles.global_position = wheel.get_contact_point() + Vector3(0.0, 0.08, 0.0)
 	_set_smoke_emitting(particles, active)
 
 
@@ -1067,29 +840,20 @@ func _set_smoke_emitting(particles: GPUParticles3D, active: bool) -> void:
 		particles.emitting = active
 
 
-func _update_transmission(
-	delta: float,
-	fwd_speed: float,
-	speed_kmh: float,
-	throttle: float,
-	handbrake: bool
-) -> void:
-	var target_rpm := 0.0
+func _update_transmission(delta: float, fwd_speed: float, speed_kmh: float, throttle: float, handbrake: bool) -> void:
 	if not engine_running:
 		current_gear = gear_mode if gear_mode in ["P", "N", "R"] else "D"
 		rpm_norm = lerpf(rpm_norm, 0.0, 1.0 - exp(-6.0 * delta))
 		return
 
+	var target_rpm := 0.0
 	if gear_mode == "P":
-		current_gear = "P"
-		target_rpm = throttle * 0.75
+		current_gear = "P"; target_rpm = throttle * 0.75
 	elif gear_mode == "N":
-		current_gear = "N"
-		target_rpm = throttle * 0.85
+		current_gear = "N"; target_rpm = throttle * 0.85
 	elif gear_mode == "R" or fwd_speed < -0.8:
 		current_gear = "R"
-		var rev_top := top_speed_kmh * 0.4
-		target_rpm = clampf(maxf(speed_kmh / maxf(rev_top, 1.0), throttle * 0.35), 0.12, 0.96)
+		target_rpm = clampf(maxf(speed_kmh / maxf(top_speed_kmh * 0.4, 1.0), throttle * 0.35), 0.12, 0.96)
 	elif gear_mode == "M":
 		current_gear = "M%d" % manual_gear
 		var cap: float = top_speed_kmh * float(MANUAL_SPEED_CAPS[clampi(manual_gear - 1, 0, 5)])
@@ -1103,13 +867,9 @@ func _update_transmission(
 		current_gear = str(clampi(gear_idx, 1, 6))
 		var low: float = GEAR_THRESHOLDS[gear_idx - 1]
 		var high: float = GEAR_THRESHOLDS[gear_idx]
-		var gear_span := maxf(high - low, 0.01)
-		var in_gear := clampf((ratio - low) / gear_span, 0.0, 1.0)
-		target_rpm = lerpf(0.28, 0.96, in_gear)
-		if is_drifting and throttle > 0.2:
-			target_rpm = clampf(target_rpm + 0.14, 0.0, 1.0)
-		elif handbrake and throttle > 0.2:
-			target_rpm = clampf(target_rpm + 0.18, 0.0, 1.0)
+		target_rpm = lerpf(0.28, 0.96, clampf((ratio - low) / maxf(high - low, 0.01), 0.0, 1.0))
+		if (is_drifting or handbrake) and throttle > 0.2:
+			target_rpm = clampf(target_rpm + 0.15, 0.0, 1.0)
 		if throttle < 0.05:
 			target_rpm *= 0.85
 
@@ -1117,43 +877,33 @@ func _update_transmission(
 
 
 func _update_wheel_visuals(delta: float) -> void:
-	if _wheel_rig.is_empty():
+	if _extra_wheels.is_empty():
 		return
-	var space := get_world_3d().direct_space_state
-	var rest := wheel_fl.wheel_rest_length
-	var radius := wheel_fl.wheel_radius
-	var max_travel := wheel_fl.suspension_travel
-	var droop_extra := 0.06
-	var up := global_transform.basis.y.normalized()
-	var down := -up
+	if showcase_mode:
+		for ew in _extra_wheels:
+			var s_node: Node3D = ew["node"]
+			var s_base: Vector3 = ew["base_pos"]
+			if s_node != null:
+				s_node.position = s_base
+				s_node.rotation.y = 0.0
+		return
+	var avg_rpm := (wheel_rl.get_rpm() + wheel_rr.get_rpm()) * 0.5
+	var spin_step := avg_rpm * TAU / 60.0 * delta
+	var steer_amt := steering
 
-	for entry in _wheel_rig:
-		var wheel: VehicleWheel3D = entry["wheel"]
-		var mount: Vector3 = entry["mount"]
-		var visual: Node3D = entry["visual"]
-		var spin: Node3D = entry["spin"]
-		if visual == null:
+	for ew in _extra_wheels:
+		var node: Node3D = ew["node"]
+		var spin: Node3D = ew["spin"]
+		var base_pos: Vector3 = ew["base_pos"]
+		if node == null:
 			continue
-
-		var from: Vector3 = global_transform * mount
-		var to: Vector3 = from + down * (rest + radius + droop_extra)
-		var query := PhysicsRayQueryParameters3D.create(from, to, 1)
-		query.exclude = [get_rid()]
-		var hit := space.intersect_ray(query)
-
-		var susp_len := rest + droop_extra
-		if not hit.is_empty():
-			var normal: Vector3 = hit["normal"]
-			if normal.dot(up) > 0.5:
-				var point: Vector3 = hit["position"]
-				var dist := from.distance_to(point)
-				# Clamp compression so tire never clips upward into the R8 fenders/hood!
-				susp_len = clampf(dist - radius, rest - minf(max_travel, 0.11), rest + droop_extra)
-
-		visual.position = Vector3(mount.x, mount.y - susp_len, mount.z)
-		if bool(entry["steers"]):
-			visual.rotation.y = steering
-
+		# Smooth clamped vertical suspension visual matching wheel arch clearance
+		var y_off := 0.0
+		var ref_w: VehicleWheel3D = (wheel_fl if bool(ew["is_front"]) else wheel_rl) if bool(ew["is_left"]) else (wheel_fr if bool(ew["is_front"]) else wheel_rr)
+		if not ref_w.is_in_contact():
+			y_off = -0.10
+		node.position = Vector3(base_pos.x, base_pos.y + y_off, base_pos.z)
+		if bool(ew["steers"]):
+			node.rotation.y = steer_amt
 		if spin != null:
-			var rpm := wheel.get_rpm()
-			spin.rotate_x(rpm * TAU / 60.0 * delta)
+			spin.rotate_x(spin_step)

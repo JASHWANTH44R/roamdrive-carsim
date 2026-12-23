@@ -1,7 +1,7 @@
 extends Node
 ## Autoload: SaveManager
-## Persists coins, unlocked vehicles, per-vehicle customization/upgrades,
-## best scores, and HUD/control/graphics settings using ConfigFile at user://save.cfg.
+## Manages the 14 Military Heavy-Desert Vehicles, coins, upgrades, customization,
+## best scores, and HUD/control/graphics settings persisted to user://save.cfg.
 
 signal coins_changed(total_coins: int)
 signal garage_changed
@@ -11,32 +11,46 @@ const SAVE_PATH := "user://save.cfg"
 const MAX_UPGRADE_LEVEL := 3
 
 const VEHICLE_PATHS := [
-	"res://resources/vehicles/sedan.tres",
-	"res://resources/vehicles/sports.tres",
-	"res://resources/vehicles/truck.tres",
-	"res://resources/vehicles/drift_car.tres",
+	# Desert Vehicles (4)
+	"res://resources/vehicles/sand_buggy.tres",
+	"res://resources/vehicles/desert_patrol.tres",
+	"res://resources/vehicles/desert_rally.tres",
+	"res://resources/vehicles/sand_transport.tres",
+	# Army Trucks (4)
+	"res://resources/vehicles/army_6x6.tres",
+	"res://resources/vehicles/heavy_transport.tres",
+	"res://resources/vehicles/cargo_truck.tres",
+	"res://resources/vehicles/army_8x8.tres",
+	# Military Tankers (3)
+	"res://resources/vehicles/fuel_tanker.tres",
+	"res://resources/vehicles/water_tanker.tres",
+	"res://resources/vehicles/supply_tanker.tres",
+	# Armored Vehicles (3)
+	"res://resources/vehicles/armored_truck.tres",
+	"res://resources/vehicles/recovery_vehicle.tres",
+	"res://resources/vehicles/heavy_armored.tres",
 ]
 
-const UPGRADE_COSTS := [150, 350, 650]
+const CATEGORIES := ["All", "Army Trucks", "Tankers", "Desert Vehicles", "Armored"]
+const UPGRADE_COSTS := [180, 420, 780]
 
-const WHEEL_STYLE_NAMES := ["Stock Silver", "Sport Gold", "Deep Dark"]
-const BODY_KIT_NAMES := ["Stock", "Street Lip", "GT Aero"]
+const WHEEL_STYLE_NAMES := ["Tactical Dark", "Desert Tan", "Steel Silver"]
+const BODY_KIT_NAMES := ["Stock", "Reinforced", "Heavy Spec"]
 const QUALITY_NAMES := ["Low", "Medium", "High"]
 const CONTROL_NAMES := ["Steering Wheel", "Buttons", "Tilt"]
 
-var coins := 500
-var selected_vehicle_id := "sedan"
-var unlocked_vehicles: Array[String] = ["sedan"]
+var coins := 1500
+var selected_vehicle_id := "sand_buggy"
+var unlocked_vehicles: Array[String] = ["sand_buggy", "army_6x6"]
 var best_drift_score := 0
 var best_jump_meters := 0.0
 
-# Settings
-var graphics_quality := 1      # 0=Low, 1=Medium, 2=High
+var graphics_quality := 1
 var sound_enabled := true
-var master_volume := 0.85      # 0..1
-var control_mode := 0          # 0=Steering Wheel, 1=Buttons, 2=Tilt
-var steer_sensitivity := 1.0   # 0.5..2.0
-var hud_scale := 1.0           # 0.8..1.2
+var master_volume := 0.85
+var control_mode := 0
+var steer_sensitivity := 1.0
+var hud_scale := 1.0
 
 var _paint_colors: Dictionary = {}
 var _wheel_styles: Dictionary = {}
@@ -68,6 +82,16 @@ func get_vehicles() -> Array[VehicleData]:
 	return _catalog
 
 
+func get_vehicles_by_category(cat: String) -> Array[VehicleData]:
+	if cat == "All" or cat == "":
+		return _catalog
+	var filtered: Array[VehicleData] = []
+	for v in _catalog:
+		if v.category == cat:
+			filtered.append(v)
+	return filtered
+
+
 func get_vehicle(id: String) -> VehicleData:
 	if _catalog_by_id.has(id):
 		return _catalog_by_id[id]
@@ -81,6 +105,9 @@ func get_selected_vehicle() -> VehicleData:
 
 
 func is_unlocked(id: String) -> bool:
+	var v := get_vehicle(id)
+	if v != null and v.price <= 0:
+		return true
 	return unlocked_vehicles.has(id)
 
 
@@ -138,7 +165,7 @@ func get_paint_color(id: String) -> Color:
 	if _paint_colors.has(id):
 		return _paint_colors[id]
 	var v := get_vehicle(id)
-	return v.default_color if v != null else Color(0.86, 0.22, 0.16)
+	return v.default_color if v != null else Color(0.76, 0.64, 0.42)
 
 
 func set_paint_color(id: String, color: Color) -> void:
@@ -182,9 +209,7 @@ func get_upgrade_cost(id: String, stat: String) -> int:
 
 func buy_upgrade(id: String, stat: String) -> bool:
 	var cost := get_upgrade_cost(id, stat)
-	if cost < 0:
-		return false
-	if not spend_coins(cost):
+	if cost < 0 or not spend_coins(cost):
 		return false
 	if not _upgrades.has(id):
 		_upgrades[id] = {"engine": 0, "tires": 0, "suspension": 0}
@@ -207,8 +232,6 @@ func get_vehicle_config(id: String) -> Dictionary:
 		"suspension_lvl": get_upgrade_level(id, "suspension"),
 	}
 
-
-# --- Settings ---------------------------------------------------------------
 
 func set_graphics_quality(level: int) -> void:
 	graphics_quality = clampi(level, 0, 2)
@@ -253,9 +276,7 @@ func apply_global_settings() -> void:
 	var master_idx := AudioServer.get_bus_index("Master")
 	if master_idx >= 0:
 		AudioServer.set_bus_mute(master_idx, not sound_enabled or master_volume <= 0.005)
-		var db := linear_to_db(maxf(master_volume, 0.001))
-		AudioServer.set_bus_volume_db(master_idx, db)
-
+		AudioServer.set_bus_volume_db(master_idx, linear_to_db(maxf(master_volume, 0.001)))
 	var vp := get_viewport()
 	if vp != null:
 		match graphics_quality:
@@ -277,14 +298,12 @@ func save_game() -> void:
 	cfg.set_value("progress", "unlocked_vehicles", unlocked_vehicles)
 	cfg.set_value("progress", "best_drift_score", best_drift_score)
 	cfg.set_value("progress", "best_jump_meters", best_jump_meters)
-
 	cfg.set_value("settings", "graphics_quality", graphics_quality)
 	cfg.set_value("settings", "sound_enabled", sound_enabled)
 	cfg.set_value("settings", "master_volume", master_volume)
 	cfg.set_value("settings", "control_mode", control_mode)
 	cfg.set_value("settings", "steer_sensitivity", steer_sensitivity)
 	cfg.set_value("settings", "hud_scale", hud_scale)
-
 	for v in _catalog:
 		var section := "vehicle_" + v.id
 		cfg.set_value(section, "paint", get_paint_color(v.id))
@@ -293,7 +312,6 @@ func save_game() -> void:
 		cfg.set_value(section, "engine", get_upgrade_level(v.id, "engine"))
 		cfg.set_value(section, "tires", get_upgrade_level(v.id, "tires"))
 		cfg.set_value(section, "suspension", get_upgrade_level(v.id, "suspension"))
-
 	cfg.save(SAVE_PATH)
 
 
@@ -301,26 +319,28 @@ func load_game() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
 		return
-
-	coins = int(cfg.get_value("progress", "coins", coins))
-	selected_vehicle_id = String(cfg.get_value("progress", "selected_vehicle", "sedan"))
-	var saved_unlocked: Variant = cfg.get_value("progress", "unlocked_vehicles", ["sedan"])
+	coins = maxi(int(cfg.get_value("progress", "coins", coins)), 0)
+	selected_vehicle_id = String(cfg.get_value("progress", "selected_vehicle", "sand_buggy"))
+	var saved_unlocked: Variant = cfg.get_value("progress", "unlocked_vehicles", ["sand_buggy", "army_6x6"])
 	if saved_unlocked is Array:
 		unlocked_vehicles.clear()
 		for item in saved_unlocked:
-			unlocked_vehicles.append(String(item))
-	if unlocked_vehicles.is_empty():
-		unlocked_vehicles = ["sedan"]
-	if not is_unlocked(selected_vehicle_id):
-		selected_vehicle_id = unlocked_vehicles[0]
+			var sid := String(item)
+			if _catalog_by_id.has(sid):
+				unlocked_vehicles.append(sid)
+	for free_id: String in ["sand_buggy", "army_6x6"]:
+		if not unlocked_vehicles.has(free_id):
+			unlocked_vehicles.append(free_id)
+	# Migrate old civilian IDs seamlessly to military Sand Buggy Mk-II
+	if not _catalog_by_id.has(selected_vehicle_id) or not is_unlocked(selected_vehicle_id):
+		selected_vehicle_id = "sand_buggy"
 
 	best_drift_score = int(cfg.get_value("progress", "best_drift_score", 0))
 	best_jump_meters = float(cfg.get_value("progress", "best_jump_meters", 0.0))
-
 	graphics_quality = clampi(int(cfg.get_value("settings", "graphics_quality", 1)), 0, 2)
 	sound_enabled = bool(cfg.get_value("settings", "sound_enabled", true))
 	master_volume = clampf(float(cfg.get_value("settings", "master_volume", 0.85)), 0.0, 1.0)
-	control_mode = clampi(int(cfg.get_value("settings", "control_mode", 0)), 0, SaveManager.CONTROL_NAMES.size() - 1)
+	control_mode = clampi(int(cfg.get_value("settings", "control_mode", 0)), 0, CONTROL_NAMES.size() - 1)
 	steer_sensitivity = clampf(float(cfg.get_value("settings", "steer_sensitivity", 1.0)), 0.5, 2.0)
 	hud_scale = clampf(float(cfg.get_value("settings", "hud_scale", 1.0)), 0.8, 1.2)
 

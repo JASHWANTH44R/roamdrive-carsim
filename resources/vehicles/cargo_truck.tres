@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="VehicleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_data.gd" id="1_vd"]
+
+[resource]
+script = ExtResource("1_vd")
+id = "cargo_truck"
+display_name = "Bison Cargo 6x6"
+category = "Army Trucks"
+archetype = "cargo_truck"
+description = "Armored hard-box cargo carrier with massive torque."
+price = 1100
+default_color = Color(0.58, 0.5, 0.34, 1)
+axle_count = 3
+wheel_radius = 0.53
+wheel_width = 0.4
+wheelbase_len = 4.7
+track_half_w = 1.16
+chassis_length = 6.6
+chassis_width = 2.4
+chassis_height = 0.92
+collider_y = 1.49
+mass = 3250.0
+center_of_mass_y = 0.52
+max_engine_force = 8200.0
+reverse_force = 4000.0
+top_speed_kmh = 110.0
+brake_force = 170.0
+handbrake_force = 330.0
+front_friction = 3.4
+rear_friction = 3.6
+drift_rear_friction = 1.65
+suspension_stiffness = 58.0
+suspension_travel = 0.28
+wheel_rest_length = 0.36
+roll_influence = 0.06
+low_speed_steer_deg = 22.0
+steer_speed_deg = 92.0
+drift_score_bonus = 0.85
+armor_mult = 0.62
+engine_pitch_mult = 0.74
+awd_default = true

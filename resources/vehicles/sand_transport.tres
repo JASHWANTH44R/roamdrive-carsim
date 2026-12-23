@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="VehicleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_data.gd" id="1_vd"]
+
+[resource]
+script = ExtResource("1_vd")
+id = "sand_transport"
+display_name = "Scorpion 6x6 Sand"
+category = "Desert Vehicles"
+archetype = "sand_transport"
+description = "Low-slung wide 6x6 desert carrier built to fly over soft sand."
+price = 1150
+default_color = Color(0.74, 0.56, 0.34, 1)
+axle_count = 3
+wheel_radius = 0.5
+wheel_width = 0.4
+wheelbase_len = 4.4
+track_half_w = 1.18
+chassis_length = 6.0
+chassis_width = 2.36
+chassis_height = 0.82
+collider_y = 1.42
+mass = 2650.0
+center_of_mass_y = 0.46
+max_engine_force = 7800.0
+reverse_force = 3800.0
+top_speed_kmh = 126.0
+brake_force = 158.0
+handbrake_force = 300.0
+front_friction = 3.5
+rear_friction = 3.7
+drift_rear_friction = 1.5
+suspension_stiffness = 52.0
+suspension_travel = 0.3
+wheel_rest_length = 0.36
+roll_influence = 0.06
+low_speed_steer_deg = 24.0
+steer_speed_deg = 102.0
+drift_score_bonus = 1.0
+armor_mult = 0.72
+engine_pitch_mult = 0.82
+awd_default = true

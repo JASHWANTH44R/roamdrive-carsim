@@ -1,14 +1,14 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/main_menu.gd" id="1_mm"]
 [ext_resource type="PackedScene" path="res://scenes/car.tscn" id="2_car"]
 [ext_resource type="Script" path="res://scripts/settings_panel.gd" id="3_sp"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_menu"]
-sky_top_color = Color(0.1, 0.16, 0.3, 1)
-sky_horizon_color = Color(0.38, 0.28, 0.44, 1)
-ground_bottom_color = Color(0.05, 0.06, 0.09, 1)
-ground_horizon_color = Color(0.24, 0.2, 0.3, 1)
+sky_top_color = Color(0.22, 0.34, 0.54, 1)
+sky_horizon_color = Color(0.86, 0.58, 0.34, 1)
+ground_bottom_color = Color(0.24, 0.16, 0.1, 1)
+ground_horizon_color = Color(0.68, 0.46, 0.28, 1)
 
 [sub_resource type="Sky" id="SkyRes_menu"]
 sky_material = SubResource("Sky_menu")
@@ -17,31 +17,43 @@ sky_material = SubResource("Sky_menu")
 background_mode = 2
 sky = SubResource("SkyRes_menu")
 ambient_light_source = 3
+ambient_light_energy = 0.72
 tonemap_mode = 2
 
 [sub_resource type="StandardMaterial3D" id="Mat_floor"]
-albedo_color = Color(0.11, 0.13, 0.18, 1)
-metallic = 0.2
-roughness = 0.42
+albedo_color = Color(0.2, 0.18, 0.15, 1)
+metallic = 0.15
+roughness = 0.6
 
 [sub_resource type="CylinderMesh" id="Mesh_pad"]
 material = SubResource("Mat_floor")
-top_radius = 4.2
-bottom_radius = 4.5
+top_radius = 5.4
+bottom_radius = 5.8
 height = 0.32
-radial_segments = 32
+radial_segments = 36
+
+[sub_resource type="StandardMaterial3D" id="Mat_ring"]
+albedo_color = Color(0.92, 0.7, 0.16, 1)
+roughness = 0.48
+
+[sub_resource type="TorusMesh" id="Mesh_ring_mm"]
+material = SubResource("Mat_ring")
+inner_radius = 5.2
+outer_radius = 5.45
+rings = 36
+ring_segments = 8
 
 [sub_resource type="StyleBoxFlat" id="SB_panel"]
-bg_color = Color(0.05, 0.08, 0.13, 0.78)
+bg_color = Color(0.05, 0.06, 0.09, 0.84)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(1, 1, 1, 0.25)
-corner_radius_top_left = 24
-corner_radius_top_right = 24
-corner_radius_bottom_right = 24
-corner_radius_bottom_left = 24
+border_color = Color(0.94, 0.74, 0.22, 0.45)
+corner_radius_top_left = 20
+corner_radius_top_right = 20
+corner_radius_bottom_right = 20
+corner_radius_bottom_left = 20
 
 [node name="MainMenu" type="Node3D"]
 script = ExtResource("1_mm")
@@ -50,22 +62,27 @@ script = ExtResource("1_mm")
 environment = SubResource("Env_menu")
 
 [node name="KeyLight" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.819152, 0.369473, -0.440129, 0, 0.766044, 0.642788, 0.573576, -0.526541, 0.627507, 0, 8, 0)
-light_energy = 1.45
+transform = Transform3D(0.819152, 0.369473, -0.440129, 0, 0.766044, 0.642788, 0.573576, -0.526541, 0.627507, 0, 10, 0)
+light_color = Color(1, 0.92, 0.78, 1)
+light_energy = 1.65
 
 [node name="Turntable" type="Node3D" parent="."]
-transform = Transform3D(0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866025, 1.8, 0, 0)
+transform = Transform3D(0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866025, 2.2, 0, 0)
 
 [node name="Pad" type="MeshInstance3D" parent="Turntable"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.16, 0)
 mesh = SubResource("Mesh_pad")
 
+[node name="HazardRing" type="MeshInstance3D" parent="Turntable"]
+transform = Transform3D(1, 0, 0, 0, 0.4, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("Mesh_ring_mm")
+
 [node name="ShowcaseCar" parent="Turntable" instance=ExtResource("2_car")]
 
 [node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(0.984808, -0.059391, 0.163176, 0, 0.939693, 0.34202, -0.173648, -0.336824, 0.925417, 1.2, 2.75, 6.8)
+transform = Transform3D(0.984808, -0.059391, 0.163176, 0, 0.939693, 0.34202, -0.173648, -0.336824, 0.925417, 1.5, 3.65, 10.6)
 current = true
-fov = 48.0
+fov = 46.0
 
 [node name="UI" type="CanvasLayer" parent="."]
 
@@ -100,7 +117,7 @@ offset_left = 48.0
 offset_top = 28.0
 offset_right = 760.0
 offset_bottom = 68.0
-theme_override_colors/font_color = Color(0.84, 0.9, 1, 0.9)
+theme_override_colors/font_color = Color(0.96, 0.88, 0.7, 0.95)
 theme_override_font_sizes/font_size = 24
 text = "BEST DRIFT: 0   |   BEST JUMP: 0.0m"
 
@@ -131,8 +148,8 @@ theme_override_constants/separation = 18
 
 [node name="Title" type="Label" parent="UI/MenuPanel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.96, 0.88, 1)
-theme_override_colors/font_outline_color = Color(0.04, 0.06, 0.12, 0.95)
+theme_override_colors/font_color = Color(1, 0.94, 0.72, 1)
+theme_override_colors/font_outline_color = Color(0.06, 0.04, 0.02, 0.95)
 theme_override_constants/outline_size = 10
 theme_override_font_sizes/font_size = 56
 text = "ROAMDRIVE"
@@ -140,22 +157,22 @@ horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="UI/MenuPanel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.68, 0.8, 0.96, 0.85)
-theme_override_font_sizes/font_size = 22
-text = "OPEN ROAD CAR SIMULATOR"
+theme_override_colors/font_color = Color(1, 0.78, 0.28, 0.92)
+theme_override_font_sizes/font_size = 20
+text = "DESERT MILITARY VEHICLE SIM"
 horizontal_alignment = 1
 
 [node name="PlayBtn" type="Button" parent="UI/MenuPanel/VBox"]
 custom_minimum_size = Vector2(0, 72)
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
-text = "PLAY"
+text = "DEPLOY"
 
 [node name="GarageBtn" type="Button" parent="UI/MenuPanel/VBox"]
 custom_minimum_size = Vector2(0, 62)
 layout_mode = 2
 theme_override_font_sizes/font_size = 28
-text = "GARAGE"
+text = "MILITARY GARAGE"
 
 [node name="SettingsBtn" type="Button" parent="UI/MenuPanel/VBox"]
 custom_minimum_size = Vector2(0, 62)

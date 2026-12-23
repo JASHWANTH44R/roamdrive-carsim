@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="VehicleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_data.gd" id="1_vd"]
+
+[resource]
+script = ExtResource("1_vd")
+id = "desert_rally"
+display_name = "Dune Raid Rally"
+category = "Desert Vehicles"
+archetype = "rally"
+description = "Dakar-spec trophy rally truck engineered for huge dune jumps."
+price = 1400
+default_color = Color(0.86, 0.62, 0.18, 1)
+axle_count = 2
+wheel_radius = 0.52
+wheel_width = 0.42
+wheelbase_len = 3.5
+track_half_w = 1.18
+chassis_length = 5.0
+chassis_width = 2.34
+chassis_height = 0.78
+collider_y = 1.42
+mass = 1950.0
+center_of_mass_y = 0.42
+max_engine_force = 7400.0
+reverse_force = 3500.0
+top_speed_kmh = 162.0
+brake_force = 145.0
+handbrake_force = 260.0
+front_friction = 3.6
+rear_friction = 3.7
+drift_rear_friction = 1.28
+suspension_stiffness = 52.0
+suspension_travel = 0.34
+wheel_rest_length = 0.38
+roll_influence = 0.06
+low_speed_steer_deg = 27.0
+steer_speed_deg = 122.0
+drift_score_bonus = 1.4
+armor_mult = 0.82
+engine_pitch_mult = 0.98
+awd_default = true

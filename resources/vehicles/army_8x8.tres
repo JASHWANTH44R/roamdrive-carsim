@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="VehicleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_data.gd" id="1_vd"]
+
+[resource]
+script = ExtResource("1_vd")
+id = "army_8x8"
+display_name = "Titan 8x8 Hauler"
+category = "Army Trucks"
+archetype = "army_truck"
+description = "Colossal 4-axle heavy military transport built for deep dunes."
+price = 1800
+default_color = Color(0.34, 0.38, 0.28, 1)
+axle_count = 4
+wheel_radius = 0.55
+wheel_width = 0.42
+wheelbase_len = 5.8
+track_half_w = 1.24
+chassis_length = 7.8
+chassis_width = 2.52
+chassis_height = 0.95
+collider_y = 1.53
+mass = 4200.0
+center_of_mass_y = 0.54
+max_engine_force = 10600.0
+reverse_force = 5200.0
+top_speed_kmh = 104.0
+brake_force = 210.0
+handbrake_force = 400.0
+front_friction = 3.6
+rear_friction = 3.8
+drift_rear_friction = 1.75
+suspension_stiffness = 62.0
+suspension_travel = 0.28
+wheel_rest_length = 0.36
+roll_influence = 0.05
+low_speed_steer_deg = 20.0
+steer_speed_deg = 82.0
+drift_score_bonus = 0.8
+armor_mult = 0.55
+engine_pitch_mult = 0.66
+awd_default = true

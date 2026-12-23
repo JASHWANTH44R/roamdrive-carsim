@@ -34,7 +34,12 @@ var _horn_player: AudioStreamPlayer
 var _click_player: AudioStreamPlayer
 
 var _engine_pitch := 0.62
+var _engine_pitch_mult := 1.0
 var _engine_db := -17.0
+
+
+func set_engine_pitch_multiplier(mult: float) -> void:
+	_engine_pitch_mult = clampf(mult, 0.45, 1.35)
 var _screech_db := -48.0
 var _screech_pitch := 0.92
 
@@ -114,8 +119,8 @@ func update_audio(
 	if not screech_player.playing:
 		screech_player.play()
 
-	var target_e_pitch := lerpf(engine_idle_pitch, engine_redline_pitch, clampf(rpm_norm, 0.0, 1.0))
-	target_e_pitch += speed_ratio * 0.14
+	var target_e_pitch := lerpf(engine_idle_pitch, engine_redline_pitch, clampf(rpm_norm, 0.0, 1.0)) * _engine_pitch_mult
+	target_e_pitch += speed_ratio * 0.14 * _engine_pitch_mult
 	if not engine_running:
 		target_e_pitch = 0.25
 	var load_factor := clampf(throttle * 0.75 + rpm_norm * 0.25, 0.0, 1.0)
