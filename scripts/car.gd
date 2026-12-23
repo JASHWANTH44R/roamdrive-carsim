@@ -415,7 +415,7 @@ func apply_vehicle_config(cfg: Dictionary) -> void:
 
 	var stiff := data.suspension_stiffness * (1.0 + susp_lvl * 0.12)
 	var roll := maxf(0.03, data.roll_influence - susp_lvl * 0.012)
-	for w in [wheel_fl, wheel_fr, wheel_rl, wheel_rr]:
+	for w: VehicleWheel3D in [wheel_fl, wheel_fr, wheel_rl, wheel_rr]:
 		w.suspension_stiffness = stiff
 		w.wheel_roll_influence = roll
 

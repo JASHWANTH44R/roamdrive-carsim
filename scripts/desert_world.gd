@@ -518,7 +518,7 @@ func _build_rocky_arch_and_spires() -> void:
 	arch.position = arch_pos
 	root.add_child(arch)
 
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		_add_static_box(arch, Vector3(side * 15.0, 9.0, 0.0), Vector3(7.0, 20.0, 9.0), rock_red, 260.0)
 	_add_static_box(arch, Vector3(0.0, 19.5, 0.0), Vector3(34.0, 5.5, 8.5), rock_red, 280.0)
 	_add_static_box(arch, Vector3(-9.0, 16.0, 0.0), Vector3(9.0, 5.0, 7.5), rock_red, 260.0, Vector3(0, 0, -0.38))
@@ -550,7 +550,7 @@ func _build_canyon_walls_and_bridge() -> void:
 	for i in range(10):
 		var z := 40.0 + float(i) * 24.0
 		var center_x := -400.0 - sin(z * 0.018) * 28.0
-		for side in [-1.0, 1.0]:
+		for side: float in [-1.0, 1.0]:
 			var wx := center_x + side * 26.0
 			var h := get_terrain_height(wx, z)
 			var wall_h := 36.0 + float((i + int(side > 0)) % 3) * 9.0
@@ -728,7 +728,7 @@ func _build_underground_cave() -> void:
 			_add_static_box(rib, Vector3(0.0, 14.0, 0.0), Vector3(34.0, 6.0, 26.0), cave_rock, 320.0)
 
 			if i % 2 == 0:
-				for side in [-1.0, 1.0]:
+				for side: float in [-1.0, 1.0]:
 					var crys := MeshInstance3D.new()
 					crys.mesh = crystal_mesh
 					crys.position = Vector3(side * 9.5, 2.8, 0.0)
@@ -738,7 +738,7 @@ func _build_underground_cave() -> void:
 					rib.add_child(crys)
 
 	# Glowing cyan crystal lights inside the cavern
-	for lp in [Vector3(325.0, -2.0, 355.0), Vector3(385.0, -1.5, 335.0), Vector3(412.0, -2.0, 270.0)]:
+	for lp: Vector3 in [Vector3(325.0, -2.0, 355.0), Vector3(385.0, -1.5, 335.0), Vector3(412.0, -2.0, 270.0)]:
 		var ol := OmniLight3D.new()
 		ol.position = lp
 		ol.light_color = Color(0.18, 0.85, 1.0)
