@@ -1,14 +1,14 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=26 format=3]
 
 [ext_resource type="Script" path="res://scripts/garage.gd" id="1_gar"]
 [ext_resource type="PackedScene" path="res://scenes/car.tscn" id="2_car"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_gar"]
-sky_top_color = Color(0.28, 0.42, 0.62, 1)
-sky_horizon_color = Color(0.88, 0.66, 0.42, 1)
-ground_bottom_color = Color(0.28, 0.2, 0.13, 1)
-ground_horizon_color = Color(0.76, 0.55, 0.34, 1)
-sun_angle_max = 28.0
+sky_top_color = Color(0.24, 0.38, 0.62, 1)
+sky_horizon_color = Color(0.9, 0.66, 0.4, 1)
+ground_bottom_color = Color(0.26, 0.18, 0.12, 1)
+ground_horizon_color = Color(0.76, 0.54, 0.34, 1)
+sun_angle_max = 26.0
 
 [sub_resource type="Sky" id="SkyRes_gar"]
 sky_material = SubResource("Sky_gar")
@@ -20,86 +20,121 @@ ambient_light_source = 3
 ambient_light_energy = 0.72
 tonemap_mode = 2
 fog_enabled = true
-fog_light_color = Color(0.82, 0.64, 0.44, 1)
-fog_density = 0.0045
+fog_light_color = Color(0.84, 0.64, 0.42, 1)
+fog_density = 0.0042
 
 [sub_resource type="StandardMaterial3D" id="Mat_sand"]
-albedo_color = Color(0.68, 0.5, 0.31, 1)
+albedo_color = Color(0.69, 0.51, 0.32, 1)
 roughness = 0.94
 
 [sub_resource type="PlaneMesh" id="Mesh_sand"]
 material = SubResource("Mat_sand")
-size = Vector2(220, 220)
+size = Vector2(240, 240)
 
 [sub_resource type="StandardMaterial3D" id="Mat_pad"]
-albedo_color = Color(0.21, 0.2, 0.18, 1)
-metallic = 0.15
-roughness = 0.62
+albedo_color = Color(0.18, 0.18, 0.19, 1)
+metallic = 0.22
+roughness = 0.56
 
 [sub_resource type="CylinderMesh" id="Mesh_pad"]
 material = SubResource("Mat_pad")
-top_radius = 5.4
-bottom_radius = 5.8
-height = 0.32
-radial_segments = 40
+top_radius = 4.9
+bottom_radius = 5.35
+height = 0.3
+radial_segments = 44
 
 [sub_resource type="StandardMaterial3D" id="Mat_ring"]
-albedo_color = Color(0.92, 0.7, 0.16, 1)
-roughness = 0.48
-metallic = 0.18
+albedo_color = Color(1, 0.78, 0.14, 1)
+emission_enabled = true
+emission = Color(1, 0.72, 0.12, 1)
+emission_energy_multiplier = 1.65
+roughness = 0.32
 
 [sub_resource type="TorusMesh" id="Mesh_ring"]
 material = SubResource("Mat_ring")
-inner_radius = 5.2
-outer_radius = 5.45
-rings = 40
+inner_radius = 4.78
+outer_radius = 4.98
+rings = 44
 ring_segments = 8
 
+[sub_resource type="StandardMaterial3D" id="Mat_hangar"]
+albedo_color = Color(0.32, 0.29, 0.2, 1)
+roughness = 0.88
+
+[sub_resource type="BoxMesh" id="Mesh_hangar"]
+material = SubResource("Mat_hangar")
+size = Vector3(11.5, 5.2, 8.5)
+
 [sub_resource type="StandardMaterial3D" id="Mat_crate"]
-albedo_color = Color(0.36, 0.37, 0.25, 1)
-roughness = 0.85
+albedo_color = Color(0.36, 0.35, 0.23, 1)
+roughness = 0.86
 
 [sub_resource type="BoxMesh" id="Mesh_crate"]
 material = SubResource("Mat_crate")
 size = Vector3(1.8, 1.1, 1.2)
 
+[sub_resource type="StandardMaterial3D" id="Mat_tower"]
+albedo_color = Color(0.24, 0.23, 0.2, 1)
+metallic = 0.35
+roughness = 0.72
+
+[sub_resource type="BoxMesh" id="Mesh_tower_leg"]
+material = SubResource("Mat_tower")
+size = Vector3(2.8, 7.6, 2.8)
+
+[sub_resource type="BoxMesh" id="Mesh_tower_cab"]
+material = SubResource("Mat_tower")
+size = Vector3(3.8, 2.6, 3.8)
+
 [sub_resource type="StandardMaterial3D" id="Mat_rock"]
-albedo_color = Color(0.55, 0.36, 0.23, 1)
-roughness = 0.92
+albedo_color = Color(0.56, 0.36, 0.22, 1)
+roughness = 0.94
 
 [sub_resource type="BoxMesh" id="Mesh_ridge"]
 material = SubResource("Mat_rock")
-size = Vector3(18, 12, 10)
+size = Vector3(22, 14, 12)
 
 [sub_resource type="StyleBoxFlat" id="SB_panel"]
-bg_color = Color(0.06, 0.07, 0.09, 0.86)
+bg_color = Color(0.06, 0.07, 0.09, 0.88)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.92, 0.72, 0.22, 0.34)
+border_color = Color(0.95, 0.76, 0.2, 0.36)
 corner_radius_top_left = 14
 corner_radius_top_right = 14
 corner_radius_bottom_right = 14
 corner_radius_bottom_left = 14
 
 [sub_resource type="StyleBoxFlat" id="SB_topbar"]
-bg_color = Color(0.05, 0.06, 0.08, 0.88)
+bg_color = Color(0.05, 0.06, 0.08, 0.94)
 border_width_bottom = 2
-border_color = Color(0.92, 0.72, 0.22, 0.45)
+border_color = Color(0.95, 0.76, 0.2, 0.5)
 
 [sub_resource type="StyleBoxFlat" id="SB_dock"]
-bg_color = Color(0.04, 0.05, 0.07, 0.9)
+bg_color = Color(0.04, 0.05, 0.07, 0.93)
 border_width_top = 2
-border_color = Color(0.92, 0.72, 0.22, 0.35)
+border_color = Color(0.95, 0.76, 0.2, 0.38)
 
 [sub_resource type="StyleBoxFlat" id="SB_gold_btn"]
-bg_color = Color(0.95, 0.74, 0.14, 1)
+bg_color = Color(0.97, 0.77, 0.14, 1)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(1, 0.9, 0.48, 1)
+border_color = Color(1, 0.92, 0.52, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="SB_dark_btn"]
+bg_color = Color(0.11, 0.13, 0.16, 0.9)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 0.25)
 corner_radius_top_left = 10
 corner_radius_top_right = 10
 corner_radius_bottom_right = 10
@@ -112,66 +147,78 @@ script = ExtResource("1_gar")
 environment = SubResource("Env_gar")
 
 [node name="KeyLight" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.848048, 0.320495, -0.422026, 0, 0.796342, 0.604847, 0.529919, -0.512939, 0.675336, 0, 12, 0)
-light_color = Color(1, 0.93, 0.8, 1)
-light_energy = 1.65
+transform = Transform3D(0.848048, 0.320495, -0.422026, 0, 0.796342, 0.604847, 0.529919, -0.512939, 0.675336, 0, 14, 0)
+light_color = Color(1, 0.92, 0.78, 1)
+light_energy = 1.75
 shadow_enabled = true
 
 [node name="FillLight" type="DirectionalLight3D" parent="."]
-transform = Transform3D(-0.819152, -0.219846, 0.529919, 0, 0.92388, 0.382683, -0.573576, 0.313476, -0.756798, 0, 6, 0)
-light_color = Color(0.58, 0.74, 0.95, 1)
-light_energy = 0.55
+transform = Transform3D(-0.819152, -0.219846, 0.529919, 0, 0.92388, 0.382683, -0.573576, 0.313476, -0.756798, 0, 8, 0)
+light_color = Color(0.56, 0.74, 0.96, 1)
+light_energy = 0.58
 
 [node name="Ground" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.31, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, 0)
 mesh = SubResource("Mesh_sand")
 
 [node name="FOBProps" type="Node3D" parent="."]
 
+[node name="Hangar" type="MeshInstance3D" parent="FOBProps"]
+transform = Transform3D(0.906308, 0, 0.422618, 0, 1, 0, -0.422618, 0, 0.906308, -14.5, 2.3, -17.5)
+mesh = SubResource("Mesh_hangar")
+
 [node name="Crate1" type="MeshInstance3D" parent="FOBProps"]
-transform = Transform3D(0.939693, 0, 0.34202, 0, 1, 0, -0.34202, 0, 0.939693, -9.5, 0.24, -10.5)
+transform = Transform3D(0.939693, 0, 0.34202, 0, 1, 0, -0.34202, 0, 0.939693, -8.5, 0.25, -10.2)
 mesh = SubResource("Mesh_crate")
 
 [node name="Crate2" type="MeshInstance3D" parent="FOBProps"]
-transform = Transform3D(0.984808, 0, -0.173648, 0, 1, 0, 0.173648, 0, 0.984808, -7.8, 0.24, -11.4)
+transform = Transform3D(0.984808, 0, -0.173648, 0, 1, 0, 0.173648, 0, 0.984808, -6.9, 0.25, -11.4)
 mesh = SubResource("Mesh_crate")
 
 [node name="Crate3" type="MeshInstance3D" parent="FOBProps"]
-transform = Transform3D(0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866025, 9.2, 0.24, -12.5)
+transform = Transform3D(0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866025, -7.8, 1.35, -10.8)
 mesh = SubResource("Mesh_crate")
 
+[node name="WatchtowerBase" type="MeshInstance3D" parent="FOBProps"]
+transform = Transform3D(0.965926, 0, -0.258819, 0, 1, 0, 0.258819, 0, 0.965926, 12.2, 3.5, -19.5)
+mesh = SubResource("Mesh_tower_leg")
+
+[node name="WatchtowerCab" type="MeshInstance3D" parent="FOBProps"]
+transform = Transform3D(0.965926, 0, -0.258819, 0, 1, 0, 0.258819, 0, 0.965926, 12.2, 8.2, -19.5)
+mesh = SubResource("Mesh_tower_cab")
+
 [node name="Ridge1" type="MeshInstance3D" parent="FOBProps"]
-transform = Transform3D(0.965926, 0, 0.258819, 0, 1, 0, -0.258819, 0, 0.965926, -24, 5.2, -38)
+transform = Transform3D(0.965926, 0, 0.258819, 0, 1.1, 0, -0.258819, 0, 0.965926, -28, 5.8, -42)
 mesh = SubResource("Mesh_ridge")
 
 [node name="Ridge2" type="MeshInstance3D" parent="FOBProps"]
-transform = Transform3D(0.906308, 0, -0.422618, 0, 1.4, 0, 0.422618, 0, 0.906308, 22, 6.8, -42)
+transform = Transform3D(0.906308, 0, -0.422618, 0, 1.45, 0, 0.422618, 0, 0.906308, 25, 7.6, -46)
 mesh = SubResource("Mesh_ridge")
 
 [node name="Ridge3" type="MeshInstance3D" parent="FOBProps"]
-transform = Transform3D(1.5, 0, 0, 0, 1.1, 0, 0, 0, 1, 0, 4.6, -50)
+transform = Transform3D(1.5, 0, 0, 0, 1.15, 0, 0, 0, 1, 0, 5.2, -55)
 mesh = SubResource("Mesh_ridge")
 
 [node name="Turntable" type="Node3D" parent="."]
-transform = Transform3D(0.819152, 0, 0.573576, 0, 1, 0, -0.573576, 0, 0.819152, 0, 0, 0)
+transform = Transform3D(0.848048, 0, 0.529919, 0, 1, 0, -0.529919, 0, 0.848048, 0, 0, 0)
 
 [node name="Pad" type="MeshInstance3D" parent="Turntable"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.16, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.15, 0)
 mesh = SubResource("Mesh_pad")
 
 [node name="HazardRing" type="MeshInstance3D" parent="Turntable"]
-transform = Transform3D(1, 0, 0, 0, 0.4, 0, 0, 0, 1, 0, 0.0, 0)
+transform = Transform3D(1, 0, 0, 0, 0.35, 0, 0, 0, 1, 0, 0.01, 0)
 mesh = SubResource("Mesh_ring")
 
 [node name="PreviewCar" parent="Turntable" instance=ExtResource("2_car")]
 
 [node name="CameraPivot" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.956305, 0.292372, 0, -0.292372, 0.956305, 0, 1.5, 0)
+transform = Transform3D(1, 0, 0, 0, 0.970296, 0.241922, 0, -0.241922, 0.970296, 0, 1.55, 0)
 
 [node name="Camera3D" type="Camera3D" parent="CameraPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 10.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 8.8)
 current = true
-fov = 44.0
+fov = 45.0
 
 [node name="UI" type="CanvasLayer" parent="."]
 
@@ -196,84 +243,144 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 24.0
-offset_right = -24.0
+offset_left = 20.0
+offset_right = -20.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 12
 
-[node name="BackBtn" type="Button" parent="UI/TopBar/Row"]
-custom_minimum_size = Vector2(148, 48)
+[node name="BrandBox" type="VBoxContainer" parent="UI/TopBar/Row"]
+custom_minimum_size = Vector2(265, 0)
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = -4
+
+[node name="Logo" type="Label" parent="UI/TopBar/Row/BrandBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 28
+text = "ROAMDRIVE"
+
+[node name="Sub" type="Label" parent="UI/TopBar/Row/BrandBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.8, 0.2, 1)
+theme_override_font_sizes/font_size = 13
+text = "MILITARY DESERT GARAGE"
+
+[node name="NavGarage" type="Button" parent="UI/TopBar/Row"]
+custom_minimum_size = Vector2(120, 52)
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 16
+text = "GARAGE"
+
+[node name="NavMissions" type="Button" parent="UI/TopBar/Row"]
+custom_minimum_size = Vector2(124, 52)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 16
+text = "MISSIONS"
+
+[node name="NavUpgrade" type="Button" parent="UI/TopBar/Row"]
+custom_minimum_size = Vector2(124, 52)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 16
+text = "UPGRADE"
+
+[node name="NavCustomize" type="Button" parent="UI/TopBar/Row"]
+custom_minimum_size = Vector2(130, 52)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 16
+text = "CUSTOMIZE"
+
+[node name="NavSettings" type="Button" parent="UI/TopBar/Row"]
+custom_minimum_size = Vector2(124, 52)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 16
+text = "SETTINGS"
+
+[node name="BackBtn" type="Button" parent="UI/TopBar/Row"]
+custom_minimum_size = Vector2(106, 52)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 16
 text = "< MENU"
 
-[node name="Brand" type="Label" parent="UI/TopBar/Row"]
+[node name="Spacer" type="Control" parent="UI/TopBar/Row"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(1, 0.92, 0.65, 1)
-theme_override_font_sizes/font_size = 26
-text = "ROAMDRIVE  |  MILITARY DESERT GARAGE"
-vertical_alignment = 1
 
-[node name="CoinsLabel" type="Label" parent="UI/TopBar/Row"]
-custom_minimum_size = Vector2(220, 0)
+[node name="CoinsBtn" type="Button" parent="UI/TopBar/Row"]
+custom_minimum_size = Vector2(182, 46)
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.84, 0.22, 1)
-theme_override_colors/font_outline_color = Color(0.08, 0.04, 0, 0.95)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 26
-text = "COINS: 1500"
-horizontal_alignment = 2
-vertical_alignment = 1
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(1, 0.86, 0.22, 1)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("SB_dark_btn")
+text = "1,500  +"
 
 [node name="DriveBtn" type="Button" parent="UI/TopBar/Row"]
-custom_minimum_size = Vector2(168, 48)
+custom_minimum_size = Vector2(142, 46)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.08, 0.06, 0.02, 1)
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 17
 theme_override_styles/normal = SubResource("SB_gold_btn")
-text = "DEPLOY  >"
+text = "DEPLOY »"
 
-[node name="VehicleBanner" type="VBoxContainer" parent="UI"]
+[node name="VehicleBanner" type="HBoxContainer" parent="UI"]
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -310.0
+offset_left = -350.0
 offset_top = 92.0
 offset_right = 270.0
-offset_bottom = 178.0
+offset_bottom = 164.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_constants/separation = 2
+theme_override_constants/separation = 14
+alignment = 1
 
-[node name="NameLabel" type="Label" parent="UI/VehicleBanner"]
+[node name="StarBadge" type="Label" parent="UI/VehicleBanner"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.82, 0.18, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.02, 0.95)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 42
+text = "★"
+vertical_alignment = 1
+
+[node name="TitleCol" type="VBoxContainer" parent="UI/VehicleBanner"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = -2
+
+[node name="NameLabel" type="Label" parent="UI/VehicleBanner/TitleCol"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.97, 0.88, 1)
-theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.02, 0.92)
+theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.02, 0.95)
 theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 36
+theme_override_font_sizes/font_size = 34
 text = "Post-Apocalyptic UAZ"
-horizontal_alignment = 1
 
-[node name="SubLabel" type="Label" parent="UI/VehicleBanner"]
+[node name="SubLabel" type="Label" parent="UI/VehicleBanner/TitleCol"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.8, 0.28, 1)
-theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.02, 0.9)
+theme_override_colors/font_color = Color(1, 0.82, 0.28, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.02, 0.92)
 theme_override_constants/outline_size = 5
-theme_override_font_sizes/font_size = 18
-text = "DESERT 4x4  ·  4x4  ·  AWD"
-horizontal_alignment = 1
+theme_override_font_sizes/font_size = 16
+text = "DESERT 4x4  ·  OFF-ROAD  ·  AWD"
 
 [node name="CategoryPanel" type="Panel" parent="UI"]
 layout_mode = 1
 anchors_preset = 0
-offset_left = 20.0
+offset_left = 18.0
 offset_top = 96.0
-offset_right = 296.0
+offset_right = 286.0
 offset_bottom = 492.0
 theme_override_styles/panel = SubResource("SB_panel")
 
@@ -292,9 +399,9 @@ theme_override_constants/separation = 10
 
 [node name="Title" type="Label" parent="UI/CategoryPanel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.82, 0.26, 1)
-theme_override_font_sizes/font_size = 20
-text = "CATEGORIES"
+theme_override_colors/font_color = Color(1, 0.82, 0.24, 1)
+theme_override_font_sizes/font_size = 18
+text = "VEHICLE CATEGORIES"
 horizontal_alignment = 1
 
 [node name="CatList" type="VBoxContainer" parent="UI/CategoryPanel/VBox"]
@@ -305,10 +412,51 @@ theme_override_constants/separation = 8
 [node name="DescLabel" type="Label" parent="UI/CategoryPanel/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.84, 0.86, 0.9, 0.88)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "Armored post-apocalyptic 4x4 desert survival rig."
 horizontal_alignment = 1
 autowrap_mode = 2
+
+[node name="SupplyAdBtn" type="Button" parent="UI/CategoryPanel/VBox"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.28, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("SB_dark_btn")
+text = "★ FREE +250 COINS (AD)"
+
+[node name="SidePrevBtn" type="Button" parent="UI"]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 314.0
+offset_top = -34.0
+offset_right = 370.0
+offset_bottom = 22.0
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.28, 1)
+theme_override_font_sizes/font_size = 28
+theme_override_styles/normal = SubResource("SB_dark_btn")
+text = "<"
+
+[node name="SideNextBtn" type="Button" parent="UI"]
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -478.0
+offset_top = -34.0
+offset_right = -422.0
+offset_bottom = 22.0
+grow_horizontal = 0
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.28, 1)
+theme_override_font_sizes/font_size = 28
+theme_override_styles/normal = SubResource("SB_dark_btn")
+text = ">"
 
 [node name="CenterControls" type="HBoxContainer" parent="UI"]
 layout_mode = 1
@@ -317,59 +465,71 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -350.0
-offset_top = -224.0
-offset_right = 310.0
-offset_bottom = -170.0
+offset_left = -468.0
+offset_top = -222.0
+offset_right = 368.0
+offset_bottom = -168.0
 grow_horizontal = 2
 grow_vertical = 0
 alignment = 1
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
-[node name="AutoRotateBtn" type="Button" parent="UI/CenterControls"]
-custom_minimum_size = Vector2(150, 46)
+[node name="View360Btn" type="Button" parent="UI/CenterControls"]
+custom_minimum_size = Vector2(138, 46)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "360° AUTO: ON"
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("SB_dark_btn")
+text = "360° VIEW"
 
-[node name="PrevBtn" type="Button" parent="UI/CenterControls"]
-custom_minimum_size = Vector2(54, 46)
+[node name="InteriorBtn" type="Button" parent="UI/CenterControls"]
+custom_minimum_size = Vector2(130, 46)
 layout_mode = 2
-theme_override_font_sizes/font_size = 22
-text = "<"
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("SB_dark_btn")
+text = "INTERIOR"
+
+[node name="SoundBtn" type="Button" parent="UI/CenterControls"]
+custom_minimum_size = Vector2(124, 46)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("SB_dark_btn")
+text = "SOUND: ON"
 
 [node name="QuickLabel" type="Label" parent="UI/CenterControls"]
-custom_minimum_size = Vector2(190, 0)
+custom_minimum_size = Vector2(72, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.96, 0.86, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.9)
 theme_override_constants/outline_size = 5
-theme_override_font_sizes/font_size = 17
-text = "1 / 14"
+theme_override_font_sizes/font_size = 16
+text = "1 / 1"
 horizontal_alignment = 1
 vertical_alignment = 1
-
-[node name="NextBtn" type="Button" parent="UI/CenterControls"]
-custom_minimum_size = Vector2(54, 46)
-layout_mode = 2
-theme_override_font_sizes/font_size = 22
-text = ">"
 
 [node name="TestDriveMiniBtn" type="Button" parent="UI/CenterControls"]
 custom_minimum_size = Vector2(146, 46)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("SB_dark_btn")
 text = "TEST DRIVE"
+
+[node name="DeployBtn" type="Button" parent="UI/CenterControls"]
+custom_minimum_size = Vector2(160, 46)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.08, 0.06, 0.02, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("SB_gold_btn")
+text = "DEPLOY »"
 
 [node name="RightPanel" type="Panel" parent="UI"]
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -382.0
+offset_left = -402.0
 offset_top = 96.0
-offset_right = -20.0
-offset_bottom = 668.0
+offset_right = -18.0
+offset_bottom = 898.0
 grow_horizontal = 0
 theme_override_styles/panel = SubResource("SB_panel")
 
@@ -388,32 +548,59 @@ theme_override_constants/separation = 10
 
 [node name="Tabs" type="HBoxContainer" parent="UI/RightPanel/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="StatsTabBtn" type="Button" parent="UI/RightPanel/VBox/Tabs"]
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 text = "STATS"
 
 [node name="CustomTabBtn" type="Button" parent="UI/RightPanel/VBox/Tabs"]
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 text = "CUSTOMIZE"
+
+[node name="SettingsTabBtn" type="Button" parent="UI/RightPanel/VBox/Tabs"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 15
+text = "SETTINGS"
 
 [node name="StatsBox" type="VBoxContainer" parent="UI/RightPanel/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
+
+[node name="QuickSettingsBox" type="VBoxContainer" parent="UI/RightPanel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="QSHeader" type="Label" parent="UI/RightPanel/VBox/QuickSettingsBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.82, 0.24, 1)
+theme_override_font_sizes/font_size = 15
+text = "⚙ VEHICLE SETTINGS"
+
+[node name="QSToggles" type="VBoxContainer" parent="UI/RightPanel/VBox/QuickSettingsBox"]
+layout_mode = 2
+theme_override_constants/separation = 5
 
 [node name="CustomBox" type="VBoxContainer" parent="UI/RightPanel/VBox"]
 visible = false
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 10
+theme_override_constants/separation = 12
+
+[node name="PaintTitle" type="Label" parent="UI/RightPanel/VBox/CustomBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.82, 0.24, 1)
+theme_override_font_sizes/font_size = 15
+text = "PAINT PRESETS"
 
 [node name="SwatchRow" type="HBoxContainer" parent="UI/RightPanel/VBox/CustomBox"]
 layout_mode = 2
@@ -425,13 +612,13 @@ layout_mode = 2
 [node name="Label" type="Label" parent="UI/RightPanel/VBox/CustomBox/PaintRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 16
 text = "Custom Paint"
 
 [node name="ColorPicker" type="ColorPickerButton" parent="UI/RightPanel/VBox/CustomBox/PaintRow"]
-custom_minimum_size = Vector2(148, 38)
+custom_minimum_size = Vector2(150, 38)
 layout_mode = 2
-color = Color(0.76, 0.64, 0.42, 1)
+color = Color(0.46, 0.42, 0.28, 1)
 
 [node name="WheelRow" type="HBoxContainer" parent="UI/RightPanel/VBox/CustomBox"]
 layout_mode = 2
@@ -439,11 +626,11 @@ layout_mode = 2
 [node name="Label" type="Label" parent="UI/RightPanel/VBox/CustomBox/WheelRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 16
 text = "Rim Finish"
 
 [node name="WheelBtn" type="Button" parent="UI/RightPanel/VBox/CustomBox/WheelRow"]
-custom_minimum_size = Vector2(156, 38)
+custom_minimum_size = Vector2(160, 38)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Tactical Dark"
@@ -451,17 +638,23 @@ text = "Tactical Dark"
 [node name="Sep" type="HSeparator" parent="UI/RightPanel/VBox/CustomBox"]
 layout_mode = 2
 
+[node name="UpgTitle" type="Label" parent="UI/RightPanel/VBox/CustomBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.82, 0.24, 1)
+theme_override_font_sizes/font_size = 15
+text = "PERFORMANCE UPGRADES"
+
 [node name="EngineRow" type="HBoxContainer" parent="UI/RightPanel/VBox/CustomBox"]
 layout_mode = 2
 
 [node name="Label" type="Label" parent="UI/RightPanel/VBox/CustomBox/EngineRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 16
 text = "Engine"
 
 [node name="EngineBtn" type="Button" parent="UI/RightPanel/VBox/CustomBox/EngineRow"]
-custom_minimum_size = Vector2(156, 38)
+custom_minimum_size = Vector2(160, 38)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Lv0 -> 180c"
@@ -472,11 +665,11 @@ layout_mode = 2
 [node name="Label" type="Label" parent="UI/RightPanel/VBox/CustomBox/TireRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 16
 text = "Tires"
 
 [node name="TireBtn" type="Button" parent="UI/RightPanel/VBox/CustomBox/TireRow"]
-custom_minimum_size = Vector2(156, 38)
+custom_minimum_size = Vector2(160, 38)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Lv0 -> 180c"
@@ -487,34 +680,28 @@ layout_mode = 2
 [node name="Label" type="Label" parent="UI/RightPanel/VBox/CustomBox/SuspRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 16
 text = "Suspension"
 
 [node name="SuspBtn" type="Button" parent="UI/RightPanel/VBox/CustomBox/SuspRow"]
-custom_minimum_size = Vector2(156, 38)
+custom_minimum_size = Vector2(160, 38)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Lv0 -> 180c"
 
-[node name="AdBtn" type="Button" parent="UI/RightPanel/VBox/CustomBox"]
-custom_minimum_size = Vector2(0, 42)
+[node name="SettingsBox" type="VBoxContainer" parent="UI/RightPanel/VBox"]
+visible = false
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "FREE +250 COINS (AD)"
+size_flags_vertical = 3
+theme_override_constants/separation = 12
 
 [node name="ActionBtn" type="Button" parent="UI/RightPanel/VBox"]
-custom_minimum_size = Vector2(0, 56)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.08, 0.06, 0.02, 1)
-theme_override_font_sizes/font_size = 21
+theme_override_font_sizes/font_size = 20
 theme_override_styles/normal = SubResource("SB_gold_btn")
-text = "SELECT VEHICLE"
-
-[node name="TestDriveBtn" type="Button" parent="UI/RightPanel/VBox"]
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-theme_override_font_sizes/font_size = 17
-text = "TEST DRIVE IN DESERT"
+text = "EQUIPPED ✓"
 
 [node name="BottomDock" type="Panel" parent="UI"]
 layout_mode = 1
@@ -545,3 +732,71 @@ layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 12
+
+[node name="MissionsModal" type="Panel" parent="UI"]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -360.0
+offset_top = -230.0
+offset_right = 360.0
+offset_bottom = 230.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("SB_panel")
+
+[node name="VBox" type="VBoxContainer" parent="UI/MissionsModal"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 26.0
+offset_top = 22.0
+offset_right = -26.0
+offset_bottom = -22.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="UI/MissionsModal/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.84, 0.22, 1)
+theme_override_font_sizes/font_size = 28
+text = "DESERT MISSIONS & OPERATIONS"
+horizontal_alignment = 1
+
+[node name="Body" type="Label" parent="UI/MissionsModal/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.92, 0.94, 0.96, 0.95)
+theme_override_font_sizes/font_size = 18
+text = "• Explore all 7 continuous desert zones (Sand Dunes, Rocky Mountains, Canyon Walls, Moon Crater, Rally Zone, Underground Cave & Abandoned Base).
+
+• Survive dynamic F-35 fighter, attack helicopter, bomber & stealth air-strike pursuits! Hide in caves or canyons to escape (+coins).
+
+• Run the Off-Road Rally Checkpoint circuit for bonus coin rewards and record your best drift score & jump distance."
+autowrap_mode = 2
+
+[node name="Btns" type="HBoxContainer" parent="UI/MissionsModal/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="CloseMissionsBtn" type="Button" parent="UI/MissionsModal/VBox/Btns"]
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "CLOSE"
+
+[node name="LaunchMissionsBtn" type="Button" parent="UI/MissionsModal/VBox/Btns"]
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.08, 0.06, 0.02, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("SB_gold_btn")
+text = "DEPLOY NOW »"

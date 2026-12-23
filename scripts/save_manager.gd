@@ -21,6 +21,7 @@ const WHEEL_STYLE_NAMES := ["Tactical Dark", "Desert Tan", "Steel Silver"]
 const BODY_KIT_NAMES := ["Stock", "Reinforced", "Heavy Spec"]
 const QUALITY_NAMES := ["Low", "Medium", "High"]
 const CONTROL_NAMES := ["Steering Wheel", "Buttons", "Tilt"]
+const SUSPENSION_NAMES := ["Soft", "Balanced", "Stiff"]
 
 var coins := 1500
 var selected_vehicle_id := "post_apocalyptic_uaz"
@@ -33,7 +34,13 @@ var sound_enabled := true
 var master_volume := 0.85
 var control_mode := 0
 var steer_sensitivity := 1.0
+var brake_sensitivity := 1.0
 var hud_scale := 1.0
+var traction_control := true
+var stability_assist := true
+var auto_transmission := true
+var camera_shake_enabled := true
+var suspension_preset := 1 # 0 = Soft, 1 = Balanced, 2 = Stiff
 
 var _paint_colors: Dictionary = {}
 var _wheel_styles: Dictionary = {}
@@ -249,6 +256,42 @@ func set_steer_sensitivity(val: float) -> void:
 	settings_changed.emit()
 
 
+func set_brake_sensitivity(val: float) -> void:
+	brake_sensitivity = clampf(val, 0.5, 1.8)
+	save_game()
+	settings_changed.emit()
+
+
+func set_traction_control(enabled: bool) -> void:
+	traction_control = enabled
+	save_game()
+	settings_changed.emit()
+
+
+func set_stability_assist(enabled: bool) -> void:
+	stability_assist = enabled
+	save_game()
+	settings_changed.emit()
+
+
+func set_auto_transmission(enabled: bool) -> void:
+	auto_transmission = enabled
+	save_game()
+	settings_changed.emit()
+
+
+func set_camera_shake_enabled(enabled: bool) -> void:
+	camera_shake_enabled = enabled
+	save_game()
+	settings_changed.emit()
+
+
+func set_suspension_preset(preset: int) -> void:
+	suspension_preset = clampi(preset, 0, SUSPENSION_NAMES.size() - 1)
+	save_game()
+	settings_changed.emit()
+
+
 func set_hud_scale(val: float) -> void:
 	hud_scale = clampf(val, 0.8, 1.2)
 	save_game()
@@ -286,7 +329,13 @@ func save_game() -> void:
 	cfg.set_value("settings", "master_volume", master_volume)
 	cfg.set_value("settings", "control_mode", control_mode)
 	cfg.set_value("settings", "steer_sensitivity", steer_sensitivity)
+	cfg.set_value("settings", "brake_sensitivity", brake_sensitivity)
 	cfg.set_value("settings", "hud_scale", hud_scale)
+	cfg.set_value("settings", "traction_control", traction_control)
+	cfg.set_value("settings", "stability_assist", stability_assist)
+	cfg.set_value("settings", "auto_transmission", auto_transmission)
+	cfg.set_value("settings", "camera_shake_enabled", camera_shake_enabled)
+	cfg.set_value("settings", "suspension_preset", suspension_preset)
 	for v in _catalog:
 		var section := "vehicle_" + v.id
 		cfg.set_value(section, "paint", get_paint_color(v.id))
@@ -325,7 +374,13 @@ func load_game() -> void:
 	master_volume = clampf(float(cfg.get_value("settings", "master_volume", 0.85)), 0.0, 1.0)
 	control_mode = clampi(int(cfg.get_value("settings", "control_mode", 0)), 0, CONTROL_NAMES.size() - 1)
 	steer_sensitivity = clampf(float(cfg.get_value("settings", "steer_sensitivity", 1.0)), 0.5, 2.0)
+	brake_sensitivity = clampf(float(cfg.get_value("settings", "brake_sensitivity", 1.0)), 0.5, 1.8)
 	hud_scale = clampf(float(cfg.get_value("settings", "hud_scale", 1.0)), 0.8, 1.2)
+	traction_control = bool(cfg.get_value("settings", "traction_control", true))
+	stability_assist = bool(cfg.get_value("settings", "stability_assist", true))
+	auto_transmission = bool(cfg.get_value("settings", "auto_transmission", true))
+	camera_shake_enabled = bool(cfg.get_value("settings", "camera_shake_enabled", true))
+	suspension_preset = clampi(int(cfg.get_value("settings", "suspension_preset", 1)), 0, SUSPENSION_NAMES.size() - 1)
 
 	for v in _catalog:
 		var section := "vehicle_" + v.id

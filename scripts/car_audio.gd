@@ -103,6 +103,16 @@ func play_blinker_click() -> void:
 		_click_player.play()
 
 
+func play_horn_pulse(duration_sec: float = 0.25, force: bool = false) -> void:
+	if _horn_player == null or (muted and not force):
+		return
+	_horn_player.stream_paused = false
+	_horn_player.play()
+	await get_tree().create_timer(duration_sec).timeout
+	if is_instance_valid(_horn_player) and _horn_player.playing:
+		_horn_player.stop()
+
+
 func update_audio(
 	delta: float,
 	rpm_norm: float,

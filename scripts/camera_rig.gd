@@ -67,6 +67,9 @@ var _shake := 0.0
 
 
 func add_shake(amount: float) -> void:
+	if not SaveManager.camera_shake_enabled:
+		_shake = 0.0
+		return
 	_shake = clampf(maxf(_shake, amount), 0.0, 1.5)
 
 
@@ -142,7 +145,7 @@ func _physics_process(delta: float) -> void:
 	_speed_ratio = lerpf(_speed_ratio, target_ratio, 1.0 - exp(-2.5 * delta))
 	_apply_zoom(m)
 
-	if _shake > 0.002:
+	if SaveManager.camera_shake_enabled and _shake > 0.002:
 		camera.h_offset = randf_range(-_shake, _shake) * 0.42
 		camera.v_offset = randf_range(-_shake, _shake) * 0.34
 		_shake = lerpf(_shake, 0.0, 1.0 - exp(-6.5 * delta))

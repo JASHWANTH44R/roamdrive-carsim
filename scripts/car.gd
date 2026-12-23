@@ -266,9 +266,13 @@ func apply_vehicle_config(cfg: Dictionary) -> void:
 	_rear_friction = _base_rear_friction
 
 	var half_wb := data.wheelbase_len * 0.5
-	var stiff := data.suspension_stiffness * (1.0 + susp_lvl * 0.12)
-	var roll := maxf(0.03, data.roll_influence - susp_lvl * 0.01)
+	var susp_mult := 0.78 if SaveManager.suspension_preset == 0 else (1.32 if SaveManager.suspension_preset == 2 else 1.0)
+	var travel_add := 0.07 if SaveManager.suspension_preset == 0 else (-0.05 if SaveManager.suspension_preset == 2 else 0.0)
+	var roll_add := 0.04 if SaveManager.suspension_preset == 0 else (-0.025 if SaveManager.suspension_preset == 2 else 0.0)
+	var stiff := data.suspension_stiffness * (1.0 + susp_lvl * 0.12) * susp_mult
+	var roll := clampf(data.roll_influence - susp_lvl * 0.01 + roll_add, 0.025, 0.20)
 	var max_f := maxf(18000.0, data.mass * 14.0)
+	gear_mode = "D" if SaveManager.auto_transmission else "M"
 
 	wheel_fl.position = Vector3(data.track_half_w, data.wheel_radius + data.wheel_rest_length, half_wb)
 	wheel_fr.position = Vector3(-data.track_half_w, data.wheel_radius + data.wheel_rest_length, half_wb)
@@ -278,7 +282,7 @@ func apply_vehicle_config(cfg: Dictionary) -> void:
 	for w: VehicleWheel3D in [wheel_fl, wheel_fr, wheel_rl, wheel_rr]:
 		w.wheel_radius = data.wheel_radius
 		w.wheel_rest_length = data.wheel_rest_length
-		w.suspension_travel = data.suspension_travel
+		w.suspension_travel = maxf(0.14, data.suspension_travel + travel_add)
 		w.suspension_stiffness = stiff
 		w.suspension_max_force = max_f
 		w.wheel_roll_influence = roll
@@ -663,13 +667,15 @@ func _physics_process(delta: float) -> void:
 
 	if diff_lock:
 		grip_mult *= 1.18
+	if SaveManager.traction_control and not handbrake:
+		grip_mult *= 1.15
 
 	var speed_t := clampf(speed / top_mps, 0.0, 1.0)
 	var max_steer := deg_to_rad(lerpf(low_speed_steer_deg, high_speed_steer_deg, sqrt(speed_t)))
 	if diff_lock:
 		max_steer *= 0.85
 	var target_angle := steer_in * max_steer
-	var steer_rate := deg_to_rad(steer_speed_deg) * lerpf(1.0, high_speed_steer_factor, speed_t)
+	var steer_rate := deg_to_rad(steer_speed_deg) * lerpf(1.0, high_speed_steer_factor, speed_t) * SaveManager.steer_sensitivity
 	if absf(steer_in) < 0.01:
 		steer_rate *= steer_return_factor
 	_steer_angle = move_toward(_steer_angle, target_angle, steer_rate * delta)
@@ -678,6 +684,8 @@ func _physics_process(delta: float) -> void:
 	wheel_fl.wheel_friction_slip = _base_front_friction * grip_mult
 	wheel_fr.wheel_friction_slip = _base_front_friction * grip_mult
 	var drift_grip := drift_rear_friction if (handbrake or drift_assist) else _base_rear_friction
+	if SaveManager.traction_control and drift_angle_deg > 12.0 and not handbrake:
+		drift_grip = maxf(drift_grip, _base_rear_friction * 0.92)
 	var target_rear_friction := drift_grip * grip_mult
 	var friction_rate := drift_friction_drop_rate if (handbrake or drift_assist) else drift_friction_recover_rate
 	_rear_friction = lerpf(_rear_friction, target_rear_friction, 1.0 - exp(-friction_rate * delta))
@@ -691,8 +699,10 @@ func _physics_process(delta: float) -> void:
 			engine_running = false
 
 	var drive := 0.0
-	var foot_brake := brake_force * brake_in
+	var foot_brake := brake_force * brake_in * SaveManager.brake_sensitivity
 	var active_power := max_engine_force * (1.24 if diff_lock else 1.0)
+	if SaveManager.traction_control and is_drifting and not handbrake and drift_angle_deg > 16.0:
+		active_power *= 0.80
 	if awd_enabled:
 		active_power *= 0.62
 
@@ -760,6 +770,11 @@ func _physics_process(delta: float) -> void:
 		apply_central_force(Vector3.UP * (mass * 2.8))
 
 	_update_drift_state(delta, fwd_speed, speed_kmh, handbrake, planar)
+	if SaveManager.stability_assist and not handbrake and speed_kmh > 18.0:
+		if drift_angle_deg > 10.0:
+			angular_velocity.y = lerpf(angular_velocity.y, angular_velocity.y * 0.45, 1.0 - exp(-5.0 * delta))
+		if absf(angular_velocity.y) > 1.85:
+			angular_velocity.y = lerpf(angular_velocity.y, signf(angular_velocity.y) * 1.85, 1.0 - exp(-7.0 * delta))
 	if is_drifting and absf(angular_velocity.y) > drift_max_yaw_rate:
 		angular_velocity.y = lerpf(
 			angular_velocity.y,
