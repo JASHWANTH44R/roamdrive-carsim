@@ -334,7 +334,7 @@ func _build_destroyed_overlay() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_color_override("font_color", Color(1.0, 0.28, 0.20, 1.0))
 	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
-	title.add_theme_constants/outline_size = 12
+	title.add_theme_constant_override("outline_size", 12)
 	title.add_theme_font_size_override("font_size", 64)
 	vbox.add_child(title)
 
