@@ -304,9 +304,9 @@ func set_night_lights(is_night: bool) -> void:
 		headlight_spot_l.visible = is_night
 	if headlight_spot_r != null:
 		headlight_spot_r.visible = is_night
-	for hl in [headlight_l, headlight_r]:
+	for hl: MeshInstance3D in [headlight_l, headlight_r]:
 		if hl != null and hl.mesh != null:
-			var mat := hl.get_active_material(0)
+			var mat: Material = hl.get_active_material(0)
 			if mat is StandardMaterial3D:
 				(mat as StandardMaterial3D).emission_energy_multiplier = 3.2 if is_night else 1.4
 

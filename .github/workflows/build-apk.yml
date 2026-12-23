@@ -80,8 +80,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          godot --headless --path . --import || true
-          godot --headless --verbose --path . --export-debug "Android" build/RoamDrive.apk
+          godot --headless --path . --import 2>&1 | tee /tmp/godot-import.log
+          if grep -qE "SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script" /tmp/godot-import.log; then
+            echo "::error::Godot reported GDScript errors during import!"
+            grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script" /tmp/godot-import.log
+            exit 1
+          fi
+          godot --headless --verbose --path . --export-debug "Android" build/RoamDrive.apk 2>&1 | tee /tmp/godot-export.log
+          if grep -qE "SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script" /tmp/godot-export.log; then
+            echo "::error::Godot reported GDScript errors during export!"
+            grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script" /tmp/godot-export.log
+            exit 1
+          fi
           ls -lh build/RoamDrive.apk
 
       - name: Upload APK artifact
