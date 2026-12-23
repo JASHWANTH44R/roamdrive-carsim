@@ -445,3 +445,147 @@ class ThreatOverlay extends Control:
 				var txt := "%s  %dm" % [lbl, dist_m]
 				draw_string(font, sp + Vector2(-58, 38), txt, HORIZONTAL_ALIGNMENT_CENTER, 120, 14, col)
 
+
+# ============================================================================
+# 6. Top-Center Military Heading Compass Tape
+# ============================================================================
+class CompassTape extends Control:
+	var heading_deg := 0.0 # 0 = N, 90 = E, 180 = S, 270 = W
+	var target_bearing_deg := 0.0
+	var has_target := false
+
+	func set_heading(yaw_deg: float, bearing_deg: float, show_target: bool) -> void:
+		heading_deg = fposmod(yaw_deg, 360.0)
+		target_bearing_deg = fposmod(bearing_deg, 360.0)
+		has_target = show_target
+		queue_redraw()
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var cx := w * 0.5
+		var font := ThemeDB.fallback_font
+		var span_deg := 130.0
+		var px_per_deg := w / span_deg
+
+		draw_rect(Rect2(0, 0, w, h), Color(0.03, 0.04, 0.06, 0.42), true)
+		var cardinals: Dictionary = {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW"}
+		for d in range(0, 360, 15):
+			var diff := wrapf(float(d) - heading_deg, -180.0, 180.0)
+			if absf(diff) > span_deg * 0.52:
+				continue
+			var x := cx + diff * px_per_deg
+			var is_card := cardinals.has(d)
+			draw_line(Vector2(x, h - 10), Vector2(x, h - (20 if is_card else 14)), Color(1, 0.88, 0.25, 0.95) if d == 0 else Color(0.92, 0.94, 0.96, 0.65), 2.0 if is_card else 1.2)
+			if font != null:
+				var lbl := String(cardinals[d]) if is_card else str(d)
+				var col := Color(1.0, 0.84, 0.20, 1.0) if is_card else Color(0.90, 0.92, 0.95, 0.85)
+				draw_string(font, Vector2(x - 18, 17), lbl, HORIZONTAL_ALIGNMENT_CENTER, 36, 15 if is_card else 12, col)
+
+		if has_target:
+			var tdiff := wrapf(target_bearing_deg - heading_deg, -180.0, 180.0)
+			var tx := clampf(cx + tdiff * px_per_deg, 10.0, w - 10.0)
+			draw_colored_polygon(PackedVector2Array([Vector2(tx, h - 2), Vector2(tx - 6, h - 10), Vector2(tx + 6, h - 10)]), Color(1.0, 0.84, 0.16, 1.0))
+
+		# Center yellow caret
+		draw_colored_polygon(PackedVector2Array([Vector2(cx, h - 10), Vector2(cx - 6, h), Vector2(cx + 6, h)]), Color(1.0, 0.86, 0.22, 1.0))
+
+
+# ============================================================================
+# 7. Curved Bottom-Center Military Cockpit Dashboard
+#    (Digital Speed + Curved RPM + Fuel Sub-Dial + Engine Temp + 4x4 Status)
+# ============================================================================
+class MilitaryDashboard extends Control:
+	var speed_kmh := 0.0
+	var gear_text := "D"
+	var rpm_norm := 0.0
+	var fuel_norm := 1.0
+	var temp_norm := 0.35
+	var health_norm := 1.0
+	var awd_on := true
+
+	func set_values(kmh: float, gear: String, rpm: float, fuel_pct: float, temp: float, hp_pct: float, awd: bool) -> void:
+		speed_kmh = absf(kmh)
+		gear_text = gear
+		rpm_norm = clampf(rpm, 0.0, 1.0)
+		fuel_norm = clampf(fuel_pct / 100.0, 0.0, 1.0)
+		temp_norm = clampf(temp, 0.0, 1.0)
+		health_norm = clampf(hp_pct / 100.0, 0.0, 1.0)
+		awd_on = awd
+		queue_redraw()
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var cx := w * 0.5
+		var font := ThemeDB.fallback_font
+
+		# Dark curved cockpit backing plate
+		var back := PackedVector2Array([
+			Vector2(cx - 245, h),
+			Vector2(cx - 225, h - 68),
+			Vector2(cx - 125, h - 86),
+			Vector2(cx - 88, 12),
+			Vector2(cx + 88, 12),
+			Vector2(cx + 125, h - 86),
+			Vector2(cx + 225, h - 68),
+			Vector2(cx + 245, h),
+		])
+		draw_colored_polygon(back, Color(0.05, 0.06, 0.08, 0.88))
+		draw_polyline(back, Color(0.86, 0.72, 0.36, 0.55), 2.0, true)
+
+		# Center curved RPM arc (0..6)
+		var rc := Vector2(cx, h - 18)
+		var rr := 96.0
+		var a0 := deg_to_rad(192.0)
+		var asweep := deg_to_rad(156.0)
+		draw_arc(rc, rr, a0, a0 + asweep, 32, Color(0.20, 0.22, 0.26, 0.9), 10.0, true)
+		var rpm_col := Color(0.98, 0.76, 0.16, 0.98) if rpm_norm < 0.78 else Color(0.98, 0.24, 0.18, 0.98)
+		if rpm_norm > 0.02:
+			draw_arc(rc, rr, a0, a0 + asweep * rpm_norm, 28, rpm_col, 10.0, true)
+		draw_arc(rc, rr, a0 + asweep * 0.78, a0 + asweep, 12, Color(0.94, 0.20, 0.14, 0.85), 3.0, true)
+
+		# RPM ticks 0..6
+		for i in range(7):
+			var frac := float(i) / 6.0
+			var ang := a0 + frac * asweep
+			var d := Vector2(cos(ang), sin(ang))
+			draw_line(rc + d * (rr - 9.0), rc + d * (rr + 4.0), Color(1, 1, 1, 0.9), 2.0)
+			if font != null:
+				draw_string(font, rc + d * (rr - 24.0) + Vector2(-8, 5), str(i), HORIZONTAL_ALIGNMENT_CENTER, 16, 12, Color(0.94, 0.95, 0.97, 0.95))
+
+		# Large digital speedometer + gear readout
+		if font != null:
+			draw_string(font, Vector2(cx - 58, h - 54), "%d" % int(round(speed_kmh)), HORIZONTAL_ALIGNMENT_CENTER, 86, 40, Color(1, 1, 1, 1))
+			draw_string(font, Vector2(cx + 22, h - 54), "km/h", HORIZONTAL_ALIGNMENT_LEFT, 48, 15, Color(0.84, 0.86, 0.90, 0.92))
+			var gc := Color(1.0, 0.84, 0.20, 1.0)
+			draw_string(font, Vector2(cx - 72, h - 14), gear_text, HORIZONTAL_ALIGNMENT_CENTER, 32, 16, gc)
+
+		# Bottom-center 4x4 chassis health graphic
+		var chassis_col := Color(0.28, 0.94, 0.42) if health_norm > 0.6 else (Color(0.98, 0.76, 0.16) if health_norm > 0.3 else Color(0.96, 0.24, 0.18))
+		var ch := Rect2(cx - 26, h - 28, 52, 20)
+		draw_rect(ch, Color(0.14, 0.16, 0.2, 0.95), true)
+		draw_rect(ch, chassis_col, false, 1.8)
+		for wx: float in [-32.0, 24.0]:
+			for wy: float in [-28.0, -14.0]:
+				draw_rect(Rect2(cx + wx, h + wy, 8, 7), chassis_col if awd_on or wy > -20.0 else Color(0.45, 0.48, 0.52), true)
+		if font != null:
+			draw_string(font, Vector2(cx + 38, h - 14), "4x4" if awd_on else "2WD", HORIZONTAL_ALIGNMENT_LEFT, 40, 13, Color(0.32, 0.96, 0.48) if awd_on else Color(0.75, 0.78, 0.82))
+
+		# Left Fuel sub-dial (E - F)
+		_draw_sub_dial(Vector2(cx - 170, h - 14), 48.0, fuel_norm, Color(0.28, 0.92, 0.38) if fuel_norm > 0.25 else Color(0.98, 0.24, 0.18), "E", "F", font)
+		# Right Engine Temp sub-dial (C - H)
+		_draw_sub_dial(Vector2(cx + 170, h - 14), 48.0, temp_norm, Color(0.98, 0.24, 0.18) if temp_norm > 0.78 else Color(0.28, 0.92, 0.38), "C", "H", font)
+
+	func _draw_sub_dial(c: Vector2, r: float, val: float, col: Color, lbl_l: String, lbl_r: String, font: Font) -> void:
+		var a0 := deg_to_rad(185.0)
+		var asweep := deg_to_rad(170.0)
+		draw_arc(c, r, a0, a0 + asweep, 20, Color(0.22, 0.24, 0.28, 0.9), 7.0, true)
+		draw_arc(c, r, a0, a0 + asweep * clampf(val, 0.0, 1.0), 18, col, 7.0, true)
+		var nang := a0 + asweep * clampf(val, 0.0, 1.0)
+		draw_line(c, c + Vector2(cos(nang), sin(nang)) * (r - 6.0), Color(1, 1, 1, 0.95), 2.4, true)
+		draw_circle(c, 5.0, Color(0.9, 0.92, 0.95))
+		if font != null:
+			draw_string(font, c + Vector2(-r - 14, -4), lbl_l, HORIZONTAL_ALIGNMENT_CENTER, 16, 12, Color(0.9, 0.92, 0.95))
+			draw_string(font, c + Vector2(r - 2, -4), lbl_r, HORIZONTAL_ALIGNMENT_CENTER, 16, 12, Color(0.9, 0.92, 0.95))
+

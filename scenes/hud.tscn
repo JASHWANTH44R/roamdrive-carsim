@@ -1,52 +1,52 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1_hud"]
 [ext_resource type="Script" path="res://scripts/minimap.gd" id="2_map"]
 
 [sub_resource type="StyleBoxFlat" id="SB_card"]
-bg_color = Color(0.05, 0.06, 0.09, 0.78)
+bg_color = Color(0.05, 0.06, 0.08, 0.84)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.68, 0.72, 0.78, 0.45)
-corner_radius_top_left = 14
-corner_radius_top_right = 14
-corner_radius_bottom_right = 14
-corner_radius_bottom_left = 14
+border_color = Color(0.92, 0.76, 0.28, 0.45)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
 
 [sub_resource type="StyleBoxFlat" id="SB_bar_bg"]
-bg_color = Color(0.14, 0.16, 0.20, 0.9)
+bg_color = Color(0.14, 0.16, 0.2, 0.92)
 corner_radius_top_left = 4
 corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
 [sub_resource type="StyleBoxFlat" id="SB_hp_fill"]
-bg_color = Color(0.24, 0.86, 0.44, 0.95)
+bg_color = Color(0.24, 0.88, 0.44, 0.96)
 corner_radius_top_left = 4
 corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
 [sub_resource type="StyleBoxFlat" id="SB_fuel_fill"]
-bg_color = Color(0.98, 0.68, 0.16, 0.95)
+bg_color = Color(0.28, 0.92, 0.42, 0.96)
 corner_radius_top_left = 4
 corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
 [sub_resource type="StyleBoxFlat" id="SB_alert_bg"]
-bg_color = Color(0.16, 0.04, 0.04, 0.84)
+bg_color = Color(0.18, 0.04, 0.04, 0.88)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(1, 0.28, 0.2, 0.9)
-corner_radius_top_left = 14
-corner_radius_top_right = 14
-corner_radius_bottom_right = 14
-corner_radius_bottom_left = 14
+border_color = Color(1, 0.28, 0.2, 0.95)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
 
 [sub_resource type="StyleBoxFlat" id="SB_escape_fill"]
 bg_color = Color(0.28, 0.92, 0.52, 0.95)
@@ -54,6 +54,18 @@ corner_radius_top_left = 4
 corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="SB_gold_pill"]
+bg_color = Color(0.06, 0.07, 0.09, 0.88)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.8, 0.2, 0.72)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
 
 [node name="HUD" type="CanvasLayer"]
 layer = 10
@@ -68,61 +80,180 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="TopLeftCard" type="Panel" parent="Root"]
+[node name="BrandRow" type="HBoxContainer" parent="Root"]
 layout_mode = 1
 anchors_preset = 0
-offset_left = 22.0
-offset_top = 18.0
-offset_right = 466.0
-offset_bottom = 216.0
+offset_left = 18.0
+offset_top = 14.0
+offset_right = 338.0
+offset_bottom = 72.0
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="PauseAnchor" type="Control" parent="Root/BrandRow"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="BrandCol" type="VBoxContainer" parent="Root/BrandRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 1
+mouse_filter = 2
+theme_override_constants/separation = -4
+
+[node name="Logo" type="Label" parent="Root/BrandRow/BrandCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.9)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 26
+text = "ROAMDRIVE"
+
+[node name="Sub" type="Label" parent="Root/BrandRow/BrandCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.82, 0.2, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.9)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 13
+text = "DESERT WARFARE"
+
+[node name="MissionCard" type="Panel" parent="Root"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 18.0
+offset_top = 82.0
+offset_right = 342.0
+offset_bottom = 250.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("SB_card")
 
-[node name="HpTag" type="Label" parent="Root/TopLeftCard"]
+[node name="VBox" type="VBoxContainer" parent="Root/MissionCard"]
 layout_mode = 1
-anchors_preset = 0
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 offset_left = 14.0
+offset_top = 10.0
+offset_right = -14.0
+offset_bottom = -10.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="MissionHeader" type="Label" parent="Root/MissionCard/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.82, 0.2, 1)
+theme_override_font_sizes/font_size = 15
+text = "◎  CURRENT MISSION"
+
+[node name="MissionTitle" type="Label" parent="Root/MissionCard/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.98)
+theme_override_font_sizes/font_size = 18
+text = "Reach the Radar Base"
+
+[node name="Obj1" type="Label" parent="Root/MissionCard/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.92, 0.95, 0.95)
+theme_override_font_sizes/font_size = 14
+text = "□  Reach Target (0/1)"
+
+[node name="Obj2" type="Label" parent="Root/MissionCard/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.96, 0.8, 0.95)
+theme_override_font_sizes/font_size = 14
+text = "✓  Vehicle Integrity: 100%"
+
+[node name="BottomRow" type="HBoxContainer" parent="Root/MissionCard/VBox"]
+layout_mode = 2
+
+[node name="ZoneLabel" type="Label" parent="Root/MissionCard/VBox/BottomRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.84, 0.88, 0.94, 0.9)
+theme_override_font_sizes/font_size = 13
+text = "DESERT EXPANSE"
+
+[node name="TimerLabel" type="Label" parent="Root/MissionCard/VBox/BottomRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.84, 0.24, 1)
+theme_override_font_sizes/font_size = 15
+text = "10:00"
+
+[node name="CompassAnchor" type="Control" parent="Root"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -310.0
+offset_top = 8.0
+offset_right = 310.0
+offset_bottom = 52.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="GpsPill" type="Label" parent="Root"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -110.0
+offset_top = 56.0
+offset_right = 110.0
+offset_bottom = 86.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.22, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.95)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 18
+text = "▼  GPS 180 m"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TopStatusRow" type="HBoxContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -636.0
 offset_top = 12.0
-offset_right = 72.0
-offset_bottom = 34.0
+offset_right = -254.0
+offset_bottom = 58.0
+grow_horizontal = 0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.86, 0.9, 0.96, 0.9)
-theme_override_font_sizes/font_size = 15
-text = "COND"
+theme_override_constants/separation = 8
 
-[node name="HealthBar" type="ProgressBar" parent="Root/TopLeftCard"]
-layout_mode = 1
-anchors_preset = 0
-offset_left = 74.0
-offset_top = 14.0
-offset_right = 216.0
-offset_bottom = 32.0
+[node name="FuelPill" type="Panel" parent="Root/TopStatusRow"]
+custom_minimum_size = Vector2(126, 44)
+layout_mode = 2
 mouse_filter = 2
-theme_override_styles/background = SubResource("SB_bar_bg")
-theme_override_styles/fill = SubResource("SB_hp_fill")
-max_value = 100.0
-value = 100.0
-show_percentage = false
+theme_override_styles/panel = SubResource("SB_card")
 
-[node name="FuelTag" type="Label" parent="Root/TopLeftCard"]
+[node name="Label" type="Label" parent="Root/TopStatusRow/FuelPill"]
 layout_mode = 1
-anchors_preset = 0
-offset_left = 14.0
-offset_top = 46.0
-offset_right = 72.0
-offset_bottom = 68.0
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.98, 0.78, 0.34, 0.95)
-theme_override_font_sizes/font_size = 15
-text = "FUEL"
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 8.0
+offset_top = 3.0
+offset_right = -8.0
+offset_bottom = 22.0
+theme_override_colors/font_color = Color(1, 0.96, 0.86, 1)
+theme_override_font_sizes/font_size = 12
+text = "FUEL 100%"
 
-[node name="FuelBar" type="ProgressBar" parent="Root/TopLeftCard"]
+[node name="FuelBar" type="ProgressBar" parent="Root/TopStatusRow/FuelPill"]
 layout_mode = 1
-anchors_preset = 0
-offset_left = 74.0
-offset_top = 48.0
-offset_right = 216.0
-offset_bottom = 66.0
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = -14.0
+offset_right = -8.0
+offset_bottom = -6.0
 mouse_filter = 2
 theme_override_styles/background = SubResource("SB_bar_bg")
 theme_override_styles/fill = SubResource("SB_fuel_fill")
@@ -130,66 +261,138 @@ max_value = 100.0
 value = 100.0
 show_percentage = false
 
-[node name="CoinsLabel" type="Label" parent="Root/TopLeftCard"]
-layout_mode = 1
-anchors_preset = 0
-offset_left = 14.0
-offset_top = 84.0
-offset_right = 216.0
-offset_bottom = 122.0
+[node name="DamagePill" type="Panel" parent="Root/TopStatusRow"]
+custom_minimum_size = Vector2(126, 44)
+layout_mode = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.86, 0.24, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
-theme_override_constants/outline_size = 5
-theme_override_font_sizes/font_size = 26
-text = "COINS: 0"
-horizontal_alignment = 1
-vertical_alignment = 1
+theme_override_styles/panel = SubResource("SB_card")
 
-[node name="ZoneLabel" type="Label" parent="Root/TopLeftCard"]
+[node name="Label" type="Label" parent="Root/TopStatusRow/DamagePill"]
 layout_mode = 1
-anchors_preset = 0
-offset_left = 10.0
-offset_top = 130.0
-offset_right = 220.0
-offset_bottom = 186.0
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 8.0
+offset_top = 3.0
+offset_right = -8.0
+offset_bottom = 22.0
+theme_override_colors/font_color = Color(1, 0.96, 0.86, 1)
+theme_override_font_sizes/font_size = 12
+text = "DMG 0%"
+
+[node name="HealthBar" type="ProgressBar" parent="Root/TopStatusRow/DamagePill"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = -14.0
+offset_right = -8.0
+offset_bottom = -6.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.94, 0.96, 1, 0.92)
+theme_override_styles/background = SubResource("SB_bar_bg")
+theme_override_styles/fill = SubResource("SB_hp_fill")
+max_value = 100.0
+value = 100.0
+show_percentage = false
+
+[node name="CoinsPill" type="Panel" parent="Root/TopStatusRow"]
+custom_minimum_size = Vector2(114, 44)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("SB_gold_pill")
+
+[node name="CoinsLabel" type="Label" parent="Root/TopStatusRow/CoinsPill"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_colors/font_color = Color(1, 0.86, 0.22, 1)
 theme_override_font_sizes/font_size = 16
-text = "DESERT EXPANSE"
+text = "1,500"
 horizontal_alignment = 1
 vertical_alignment = 1
-autowrap_mode = 2
 
-[node name="Minimap" type="Control" parent="Root/TopLeftCard"]
+[node name="MinimapWrap" type="Control" parent="Root"]
 layout_mode = 1
-anchors_preset = 0
-offset_left = 228.0
-offset_top = 10.0
-offset_right = 434.0
-offset_bottom = 188.0
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -246.0
+offset_top = 14.0
+offset_right = -18.0
+offset_bottom = 242.0
+grow_horizontal = 0
+mouse_filter = 2
+
+[node name="Minimap" type="Control" parent="Root/MinimapWrap"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("2_map")
 
-[node name="LeftButtons" type="Control" parent="Root"]
+[node name="ZoomInBtn" type="Button" parent="Root/MinimapWrap"]
 layout_mode = 1
-anchors_preset = 0
-offset_left = 24.0
-offset_top = 232.0
-offset_right = 102.0
-offset_bottom = 532.0
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -36.0
+offset_top = 64.0
+offset_right = -2.0
+offset_bottom = 98.0
+theme_override_font_sizes/font_size = 18
+text = "+"
+
+[node name="ZoomOutBtn" type="Button" parent="Root/MinimapWrap"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -36.0
+offset_top = 102.0
+offset_right = -2.0
+offset_bottom = 136.0
+theme_override_font_sizes/font_size = 18
+text = "-"
+
+[node name="ExpandMapBtn" type="Button" parent="Root/MinimapWrap"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -40.0
+offset_top = -40.0
+offset_right = -2.0
+offset_bottom = -2.0
+theme_override_font_sizes/font_size = 18
+text = "⤢"
+
+[node name="RightQuickAnchor" type="Control" parent="Root"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -324.0
+offset_top = 72.0
+offset_right = -256.0
+offset_bottom = 356.0
+grow_horizontal = 0
 mouse_filter = 2
 
-[node name="TopBarButtons" type="Control" parent="Root"]
+[node name="LeftButtons" type="Control" parent="Root"]
 layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -360.0
-offset_top = 14.0
-offset_right = 360.0
-offset_bottom = 86.0
-grow_horizontal = 2
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 22.0
+offset_top = -170.0
+offset_right = 92.0
+offset_bottom = 134.0
+grow_vertical = 2
 mouse_filter = 2
 
 [node name="TelemetryStrip" type="Control" parent="Root"]
@@ -198,9 +401,9 @@ anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -280.0
-offset_top = 86.0
+offset_top = 88.0
 offset_right = 280.0
-offset_bottom = 176.0
+offset_bottom = 178.0
 grow_horizontal = 2
 mouse_filter = 2
 
@@ -208,13 +411,13 @@ mouse_filter = 2
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 28.0
+offset_bottom = 26.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 1, 1, 0.92)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.88)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(1, 1, 1, 0.9)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.9)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 18
 text = "DRIFT SCORE: 0"
 horizontal_alignment = 1
 
@@ -223,14 +426,14 @@ visible = false
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 26.0
-offset_bottom = 50.0
+offset_top = 24.0
+offset_bottom = 48.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.52, 0.22, 1)
+theme_override_colors/font_color = Color(1, 0.54, 0.2, 1)
 theme_override_colors/font_outline_color = Color(0.12, 0.03, 0, 0.95)
 theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 17
 text = "SANDSTORM WARNING"
 horizontal_alignment = 1
 
@@ -239,14 +442,14 @@ visible = false
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 48.0
-offset_bottom = 78.0
+offset_top = 46.0
+offset_bottom = 76.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.88, 0.28, 1)
-theme_override_colors/font_outline_color = Color(0.06, 0.03, 0, 0.92)
+theme_override_colors/font_color = Color(1, 0.88, 0.24, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.92)
 theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 24
 text = "+0 (x1)"
 horizontal_alignment = 1
 
@@ -255,12 +458,12 @@ visible = false
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 74.0
+offset_top = 72.0
 offset_bottom = 102.0
 grow_horizontal = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.62, 1, 0.72, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.92)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.95)
 theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 22
 text = "+0"
@@ -273,9 +476,9 @@ anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -280.0
-offset_top = 182.0
+offset_top = 188.0
 offset_right = 280.0
-offset_bottom = 266.0
+offset_bottom = 272.0
 grow_horizontal = 2
 mouse_filter = 2
 theme_override_styles/panel = SubResource("SB_alert_bg")
@@ -289,7 +492,7 @@ offset_bottom = 38.0
 grow_horizontal = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(1, 0.28, 0.2, 1)
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 23
 text = "AIRCRAFT ATTACK! (LVL 1)"
 horizontal_alignment = 1
 
@@ -302,7 +505,7 @@ offset_bottom = 62.0
 grow_horizontal = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(1, 0.94, 0.88, 0.95)
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 text = "Speed away or hide in canyons/caves!"
 horizontal_alignment = 1
 
@@ -322,29 +525,24 @@ max_value = 100.0
 value = 0.0
 show_percentage = false
 
-[node name="SpeedoAnchor" type="Control" parent="Root"]
+[node name="AwdTileBtn" type="Button" parent="Root"]
 layout_mode = 1
-anchors_preset = 1
+anchors_preset = 6
 anchor_left = 1.0
+anchor_top = 0.5
 anchor_right = 1.0
+anchor_bottom = 0.5
 offset_left = -256.0
-offset_top = 18.0
-offset_right = -20.0
-offset_bottom = 254.0
+offset_top = -18.0
+offset_right = -140.0
+offset_bottom = 78.0
 grow_horizontal = 0
-mouse_filter = 2
-
-[node name="RightQuickAnchor" type="Control" parent="Root"]
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -220.0
-offset_top = 260.0
-offset_right = -22.0
-offset_bottom = 336.0
-grow_horizontal = 0
-mouse_filter = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.32, 0.98, 0.48, 1)
+theme_override_font_sizes/font_size = 22
+theme_override_styles/normal = SubResource("SB_card")
+text = "4×4
+AWD"
 
 [node name="GearSelectorPanel" type="Panel" parent="Root"]
 layout_mode = 1
@@ -354,9 +552,9 @@ anchor_top = 0.5
 anchor_right = 1.0
 anchor_bottom = 0.5
 offset_left = -114.0
-offset_top = -175.0
-offset_right = -22.0
-offset_bottom = 165.0
+offset_top = -235.0
+offset_right = -20.0
+offset_bottom = 78.0
 grow_horizontal = 0
 grow_vertical = 2
 mouse_filter = 2
@@ -374,19 +572,65 @@ offset_bottom = -8.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="TerrainBar" type="HBoxContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -410.0
+offset_top = -444.0
+offset_right = -20.0
+offset_bottom = -384.0
+grow_horizontal = 0
+grow_vertical = 0
 theme_override_constants/separation = 6
+
+[node name="DashAnchor" type="Control" parent="Root"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -270.0
+offset_top = -170.0
+offset_right = 270.0
+offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 0
+pivot_offset = Vector2(270, 166)
+mouse_filter = 2
+
+[node name="BottomCenterButtons" type="Control" parent="Root"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -520.0
+offset_top = -90.0
+offset_right = -290.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
 
 [node name="SteerWheelAnchor" type="Control" parent="Root"]
 layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 54.0
-offset_top = -346.0
-offset_right = 354.0
-offset_bottom = -46.0
+offset_left = 40.0
+offset_top = -336.0
+offset_right = 328.0
+offset_bottom = -48.0
 grow_vertical = 0
-pivot_offset = Vector2(0, 300)
+pivot_offset = Vector2(0, 288)
 mouse_filter = 2
 
 [node name="FallbackSteer" type="Control" parent="Root"]
@@ -396,8 +640,8 @@ anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 36.0
-offset_top = -240.0
-offset_right = 440.0
+offset_top = -236.0
+offset_right = 432.0
 offset_bottom = -40.0
 grow_vertical = 0
 mouse_filter = 2
@@ -405,8 +649,8 @@ mouse_filter = 2
 [node name="LeftBtn" type="Panel" parent="Root/FallbackSteer"]
 layout_mode = 1
 anchors_preset = 0
-offset_right = 188.0
-offset_bottom = 188.0
+offset_right = 184.0
+offset_bottom = 184.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("SB_card")
 
@@ -426,9 +670,9 @@ vertical_alignment = 1
 [node name="RightBtn" type="Panel" parent="Root/FallbackSteer"]
 layout_mode = 1
 anchors_preset = 0
-offset_left = 208.0
-offset_right = 396.0
-offset_bottom = 188.0
+offset_left = 204.0
+offset_right = 388.0
+offset_bottom = 184.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("SB_card")
 
@@ -445,6 +689,21 @@ text = ">"
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="HandbrakeAnchor" type="Control" parent="Root"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -526.0
+offset_top = -114.0
+offset_right = -454.0
+offset_bottom = -42.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+
 [node name="PedalsAnchor" type="Control" parent="Root"]
 layout_mode = 1
 anchors_preset = 3
@@ -452,26 +711,63 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -450.0
+offset_left = -444.0
 offset_top = -356.0
-offset_right = -24.0
+offset_right = -18.0
 offset_bottom = -28.0
 grow_horizontal = 0
 grow_vertical = 0
 pivot_offset = Vector2(426, 328)
 mouse_filter = 2
 
-[node name="BottomCenterButtons" type="Control" parent="Root"]
+[node name="FullMapModal" type="Panel" parent="Root"]
+visible = false
 layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
+anchors_preset = 15
+anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -210.0
-offset_top = -94.0
-offset_right = 210.0
-offset_bottom = -18.0
+offset_left = 120.0
+offset_top = 60.0
+offset_right = -120.0
+offset_bottom = -60.0
 grow_horizontal = 2
-grow_vertical = 0
-mouse_filter = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("SB_card")
+
+[node name="Header" type="HBoxContainer" parent="Root/FullMapModal"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 20.0
+offset_top = 12.0
+offset_right = -20.0
+offset_bottom = 60.0
+grow_horizontal = 2
+
+[node name="Title" type="Label" parent="Root/FullMapModal/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.84, 0.2, 1)
+theme_override_font_sizes/font_size = 24
+text = "DESERT TACTICAL MAP  —  TAP ANY ZONE TO SET GPS"
+
+[node name="CloseMapBtn" type="Button" parent="Root/FullMapModal/Header"]
+custom_minimum_size = Vector2(130, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "CLOSE ✕"
+
+[node name="FullMap" type="Control" parent="Root/FullMapModal"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 22.0
+offset_top = 66.0
+offset_right = -22.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("2_map")
+is_circular = false
+is_fullscreen = true

@@ -63,6 +63,9 @@ func _ready() -> void:
 	hud.horn_changed.connect(car.set_horn)
 	hud.gear_mode_selected.connect(car.set_gear_mode)
 	hud.manual_shift_pressed.connect(car.shift_manual)
+	hud.mission_completed.connect(func(_title: String, coins_reward: int) -> void:
+		SaveManager.add_coins(coins_reward)
+	)
 
 	hud.garage_requested.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/garage.tscn"))
 	hud.main_menu_requested.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/main_menu.tscn"))

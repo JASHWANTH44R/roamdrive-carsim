@@ -86,6 +86,7 @@ var indicator_mode := 0
 var indicator_blink_on := false
 var horn_active := false
 var fuel := 100.0
+var engine_temp := 0.28 # 0.0 (cold) .. 1.0 (hot)
 var armor_mult := 1.0
 
 var is_drifting := false
@@ -670,6 +671,22 @@ func _physics_process(delta: float) -> void:
 	if SaveManager.traction_control and not handbrake:
 		grip_mult *= 1.15
 
+	# Selectable Terrain Mode physics (0=SAND, 1=ROCK, 2=MUD, 3=AUTO)
+	var terrain_torque_mult := 1.0
+	match SaveManager.terrain_mode:
+		0: # SAND mode: reduced dune drag + balanced sand flotation grip
+			grip_mult *= 1.12
+			surface_drag *= 0.70
+			terrain_torque_mult = 1.06
+		1: # ROCK mode: maximum crawl grip + extra climbing torque
+			grip_mult *= 1.24
+			surface_drag *= 0.85
+			terrain_torque_mult = 1.14
+		2: # MUD mode: high-slip recovery torque + heavier rolling resistance
+			grip_mult *= 1.18
+			surface_drag += 0.04
+			terrain_torque_mult = 1.18
+
 	var speed_t := clampf(speed / top_mps, 0.0, 1.0)
 	var max_steer := deg_to_rad(lerpf(low_speed_steer_deg, high_speed_steer_deg, sqrt(speed_t)))
 	if diff_lock:
@@ -698,9 +715,15 @@ func _physics_process(delta: float) -> void:
 		if fuel <= 0.01:
 			engine_running = false
 
+	# Live engine temperature simulation driven by RPM, throttle & desert load
+	var target_temp := 0.14
+	if engine_running:
+		target_temp = clampf(0.36 + throttle * 0.34 + rpm_norm * 0.22 + (0.08 if current_surface == "sand" else 0.0), 0.25, 0.94)
+	engine_temp = lerpf(engine_temp, target_temp, 1.0 - exp(-0.18 * delta))
+
 	var drive := 0.0
 	var foot_brake := brake_force * brake_in * SaveManager.brake_sensitivity
-	var active_power := max_engine_force * (1.24 if diff_lock else 1.0)
+	var active_power := max_engine_force * (1.24 if diff_lock else 1.0) * terrain_torque_mult
 	if SaveManager.traction_control and is_drifting and not handbrake and drift_angle_deg > 16.0:
 		active_power *= 0.80
 	if awd_enabled:

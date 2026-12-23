@@ -22,6 +22,7 @@ const BODY_KIT_NAMES := ["Stock", "Reinforced", "Heavy Spec"]
 const QUALITY_NAMES := ["Low", "Medium", "High"]
 const CONTROL_NAMES := ["Steering Wheel", "Buttons", "Tilt"]
 const SUSPENSION_NAMES := ["Soft", "Balanced", "Stiff"]
+const TERRAIN_NAMES := ["SAND", "ROCK", "MUD", "AUTO"]
 
 var coins := 1500
 var selected_vehicle_id := "post_apocalyptic_uaz"
@@ -41,6 +42,7 @@ var stability_assist := true
 var auto_transmission := true
 var camera_shake_enabled := true
 var suspension_preset := 1 # 0 = Soft, 1 = Balanced, 2 = Stiff
+var terrain_mode := 3      # 0 = SAND, 1 = ROCK, 2 = MUD, 3 = AUTO
 
 var _paint_colors: Dictionary = {}
 var _wheel_styles: Dictionary = {}
@@ -292,6 +294,12 @@ func set_suspension_preset(preset: int) -> void:
 	settings_changed.emit()
 
 
+func set_terrain_mode(mode: int) -> void:
+	terrain_mode = clampi(mode, 0, TERRAIN_NAMES.size() - 1)
+	save_game()
+	settings_changed.emit()
+
+
 func set_hud_scale(val: float) -> void:
 	hud_scale = clampf(val, 0.8, 1.2)
 	save_game()
@@ -336,6 +344,7 @@ func save_game() -> void:
 	cfg.set_value("settings", "auto_transmission", auto_transmission)
 	cfg.set_value("settings", "camera_shake_enabled", camera_shake_enabled)
 	cfg.set_value("settings", "suspension_preset", suspension_preset)
+	cfg.set_value("settings", "terrain_mode", terrain_mode)
 	for v in _catalog:
 		var section := "vehicle_" + v.id
 		cfg.set_value(section, "paint", get_paint_color(v.id))
@@ -381,6 +390,7 @@ func load_game() -> void:
 	auto_transmission = bool(cfg.get_value("settings", "auto_transmission", true))
 	camera_shake_enabled = bool(cfg.get_value("settings", "camera_shake_enabled", true))
 	suspension_preset = clampi(int(cfg.get_value("settings", "suspension_preset", 1)), 0, SUSPENSION_NAMES.size() - 1)
+	terrain_mode = clampi(int(cfg.get_value("settings", "terrain_mode", 3)), 0, TERRAIN_NAMES.size() - 1)
 
 	for v in _catalog:
 		var section := "vehicle_" + v.id

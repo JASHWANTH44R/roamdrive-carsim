@@ -1,8 +1,10 @@
 extends CanvasLayer
 class_name DriveHud
-## GTA-style Realistic Off-Road Vehicle HUD & Multi-Touch Controls.
-## Builds procedural SteeringWheel, AnalogSpeedometer, MetallicPedal (Gas/Brake),
-## vertical P/R/N/D/M GearSelector, and black circular automotive icon buttons.
+## ROAMDRIVE — Complete Military Desert Warfare In-Game HUD & Multi-Touch Controls.
+## Includes: circular radar minimap (+ zoom & full-screen GPS map), live heading
+## compass tape, Mission Card with timer & objectives, curved MilitaryDashboard
+## (RPM/Speed/Fuel/Engine Temp/4x4), Terrain Mode selector (SAND/ROCK/MUD/AUTO),
+## steering wheel, metallic pedals, D/N/R/P/M selector & aircraft attack warnings.
 
 signal camera_switch_pressed
 signal reset_pressed
@@ -20,26 +22,50 @@ signal manual_shift_pressed(delta_gear: int)
 signal garage_requested
 signal main_menu_requested
 signal restart_from_start_pressed
+signal mission_completed(title: String, coins_reward: int)
 
 const HudWidgets := preload("res://scripts/hud_widgets.gd")
 
-@onready var minimap: Minimap = $Root/TopLeftCard/Minimap
-@onready var health_bar: ProgressBar = $Root/TopLeftCard/HealthBar
-@onready var fuel_bar: ProgressBar = $Root/TopLeftCard/FuelBar
-@onready var coins_label: Label = $Root/TopLeftCard/CoinsLabel
-@onready var zone_label: Label = $Root/TopLeftCard/ZoneLabel
+const MISSIONS: Array[Dictionary] = [
+	{"title": "Reach the Radar Base",  "pos": Vector2(124.0, 18.0),    "time": 180.0, "reward": 180},
+	{"title": "Cross Canyon Bridge",   "pos": Vector2(-185.0, 66.0),   "time": 180.0, "reward": 200},
+	{"title": "Scout Moon Craters",    "pos": Vector2(180.0, -142.0),  "time": 210.0, "reward": 220},
+	{"title": "Enter the Cave Tunnel", "pos": Vector2(170.0, 162.0),   "time": 210.0, "reward": 250},
+	{"title": "Conquer the Sand Dunes","pos": Vector2(-170.0, -145.0), "time": 210.0, "reward": 240},
+]
 
-@onready var left_buttons: Control = $Root/LeftButtons
-@onready var top_bar_buttons: Control = $Root/TopBarButtons
-@onready var speedo_anchor: Control = $Root/SpeedoAnchor
+@onready var pause_anchor: Control = $Root/BrandRow/PauseAnchor
+@onready var mission_title: Label = $Root/MissionCard/VBox/MissionTitle
+@onready var obj1_lbl: Label = $Root/MissionCard/VBox/Obj1
+@onready var obj2_lbl: Label = $Root/MissionCard/VBox/Obj2
+@onready var zone_label: Label = $Root/MissionCard/VBox/BottomRow/ZoneLabel
+@onready var timer_label: Label = $Root/MissionCard/VBox/BottomRow/TimerLabel
+
+@onready var compass_anchor: Control = $Root/CompassAnchor
+@onready var gps_pill: Label = $Root/GpsPill
+@onready var fuel_lbl: Label = $Root/TopStatusRow/FuelPill/Label
+@onready var fuel_bar: ProgressBar = $Root/TopStatusRow/FuelPill/FuelBar
+@onready var damage_lbl: Label = $Root/TopStatusRow/DamagePill/Label
+@onready var health_bar: ProgressBar = $Root/TopStatusRow/DamagePill/HealthBar
+@onready var coins_label: Label = $Root/TopStatusRow/CoinsPill/CoinsLabel
+
+@onready var minimap: Minimap = $Root/MinimapWrap/Minimap
+@onready var full_map_modal: Panel = $Root/FullMapModal
+@onready var full_map: Minimap = $Root/FullMapModal/FullMap
+
 @onready var right_quick_anchor: Control = $Root/RightQuickAnchor
+@onready var left_buttons: Control = $Root/LeftButtons
+@onready var awd_tile_btn: Button = $Root/AwdTileBtn
 @onready var gear_box: VBoxContainer = $Root/GearSelectorPanel/GearBox
+@onready var terrain_bar: HBoxContainer = $Root/TerrainBar
+@onready var dash_anchor: Control = $Root/DashAnchor
+@onready var bottom_center_buttons: Control = $Root/BottomCenterButtons
 @onready var steer_wheel_anchor: Control = $Root/SteerWheelAnchor
 @onready var fallback_steer: Control = $Root/FallbackSteer
 @onready var fallback_left_btn: Panel = $Root/FallbackSteer/LeftBtn
 @onready var fallback_right_btn: Panel = $Root/FallbackSteer/RightBtn
+@onready var handbrake_anchor: Control = $Root/HandbrakeAnchor
 @onready var pedals_anchor: Control = $Root/PedalsAnchor
-@onready var bottom_center_buttons: Control = $Root/BottomCenterButtons
 
 @onready var total_score_label: Label = $Root/TelemetryStrip/TotalScoreLabel
 @onready var storm_badge: Label = $Root/TelemetryStrip/StormBadge
@@ -62,19 +88,20 @@ var horn_down := false
 const MOUSE_POINTER := 100000
 
 var _wheel_ctrl: HudWidgets.SteeringWheelControl
-var _speedo: HudWidgets.AnalogSpeedometer
+var _dashboard: HudWidgets.MilitaryDashboard
+var _compass: HudWidgets.CompassTape
 var _gas_pedal: HudWidgets.MetallicPedal
 var _brake_pedal: HudWidgets.MetallicPedal
 var _threat_overlay: HudWidgets.ThreatOverlay
 
-var _icon_buttons: Dictionary = {}     # action -> CircleIconButton
-var _touch_targets: Dictionary = {}    # action -> Control
+var _icon_buttons: Dictionary = {}
+var _touch_targets: Dictionary = {}
 var _target_order: Array[String] = []
-var _pointers: Dictionary = {}         # pointer_id -> action ("__wheel__" for steering wheel)
-var _active: Dictionary = {}           # action -> bool
-var _gear_btns: Dictionary = {}        # "P","R","N","D","M" -> Panel/Button control
+var _pointers: Dictionary = {}
+var _active: Dictionary = {}
+var _gear_btns: Dictionary = {}
+var _terrain_btns: Array[Button] = []
 var _manual_row: HBoxContainer
-var _manual_lbl: Label
 
 var _hp_fill_style: StyleBoxFlat
 var _popup_timer := 0.0
@@ -84,11 +111,21 @@ var _settings_panel: SettingsPanel
 var _destroyed_overlay: Control
 var _destroyed_sub: Label
 
+var _cur_hp := 100.0
+var _cur_fuel := 100.0
+var _cur_temp := 0.30
+var _cur_awd := true
+var _mission_idx := 0
+var _mission_time_left := 180.0
+var _custom_waypoint := Vector2.ZERO
+var _using_custom_wp := false
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_widgets()
 	_build_gear_selector()
+	_build_terrain_selector()
 	_build_pause_menu()
 	_build_destroyed_overlay()
 
@@ -97,6 +134,21 @@ func _ready() -> void:
 		_hp_fill_style = (hp_base as StyleBoxFlat).duplicate() as StyleBoxFlat
 		health_bar.add_theme_stylebox_override("fill", _hp_fill_style)
 
+	$Root/MinimapWrap/ZoomInBtn.pressed.connect(func() -> void: minimap.zoom_in())
+	$Root/MinimapWrap/ZoomOutBtn.pressed.connect(func() -> void: minimap.zoom_out())
+	$Root/MinimapWrap/ExpandMapBtn.pressed.connect(func() -> void: full_map_modal.visible = true)
+	$Root/FullMapModal/Header/CloseMapBtn.pressed.connect(func() -> void: full_map_modal.visible = false)
+	full_map.waypoint_selected.connect(func(wp: Vector2, label_name: String) -> void:
+		_custom_waypoint = wp
+		_using_custom_wp = true
+		minimap.set_mission_target(wp, true)
+		full_map.set_mission_target(wp, true)
+		show_race_toast("GPS SET: %s" % label_name.to_upper(), Color(1.0, 0.86, 0.20))
+		full_map_modal.visible = false
+	)
+	awd_tile_btn.pressed.connect(func() -> void: awd_toggled.emit(true))
+
+	_start_mission(0)
 	SaveManager.settings_changed.connect(_apply_settings)
 	_apply_settings()
 
@@ -107,14 +159,7 @@ func _exit_tree() -> void:
 
 
 func _build_widgets() -> void:
-	# 1. Bottom-left Steering Wheel
-	_wheel_ctrl = HudWidgets.SteeringWheelControl.new()
-	_wheel_ctrl.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_wheel_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_wheel_ctrl.steer_changed.connect(func(v: float) -> void: steer_value = v)
-	steer_wheel_anchor.add_child(_wheel_ctrl)
-
-	# 1.5 Full-screen aircraft threat markers & direction arcs (underneath HUD buttons)
+	# 1. Full-screen aircraft threat markers & direction arcs (underneath HUD)
 	_threat_overlay = HudWidgets.ThreatOverlay.new()
 	_threat_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_threat_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -122,74 +167,81 @@ func _build_widgets() -> void:
 	$Root.add_child(_threat_overlay)
 	$Root.move_child(_threat_overlay, 0)
 
-	# 2. Top-right Analog + Digital Speedometer
-	_speedo = HudWidgets.AnalogSpeedometer.new()
-	_speedo.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_speedo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	speedo_anchor.add_child(_speedo)
+	# 2. Top-left Pause button
+	var pause_btn := _make_icon_btn("pause", "settings", Vector2(0, 0), 54.0, pause_anchor)
+	_register_target("pause", pause_btn)
 
-	# 3. Bottom-right Realistic Metallic Pedals
+	# 3. Top-center Military Compass Tape
+	_compass = HudWidgets.CompassTape.new()
+	_compass.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	compass_anchor.add_child(_compass)
+
+	# 4. Bottom-center Curved Military Dashboard
+	_dashboard = HudWidgets.MilitaryDashboard.new()
+	_dashboard.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dashboard.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dash_anchor.add_child(_dashboard)
+
+	# 5. Bottom-left Realistic Steering Wheel
+	_wheel_ctrl = HudWidgets.SteeringWheelControl.new()
+	_wheel_ctrl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_wheel_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wheel_ctrl.steer_changed.connect(func(v: float) -> void: steer_value = v)
+	steer_wheel_anchor.add_child(_wheel_ctrl)
+
+	# 6. Bottom-right Metallic Pedals
 	_brake_pedal = HudWidgets.MetallicPedal.new()
 	_brake_pedal.pedal_kind = "brake"
-	_brake_pedal.position = Vector2(20, 74)
+	_brake_pedal.position = Vector2(18, 72)
 	_brake_pedal.size = Vector2(168, 250)
 	_brake_pedal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pedals_anchor.add_child(_brake_pedal)
 
 	_gas_pedal = HudWidgets.MetallicPedal.new()
 	_gas_pedal.pedal_kind = "gas"
-	_gas_pedal.position = Vector2(216, 4)
+	_gas_pedal.position = Vector2(214, 4)
 	_gas_pedal.size = Vector2(198, 320)
 	_gas_pedal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pedals_anchor.add_child(_gas_pedal)
 
-	# 4. Left-edge vertical 4 buttons
+	# 7. Handbrake button tucked left of Brake pedal
+	var hb := _make_icon_btn("handbrake", "handbrake", Vector2(0, 0), 68.0, handbrake_anchor)
+	_register_target("handbrake", hb)
+
+	# 8. Left-edge vertical automotive icons
 	var left_specs := [
-		["drift", "drift", 0],
-		["awd", "awd", 72],
-		["headlight", "headlight", 144],
-		["horn", "horn", 216],
+		["camera", "camera", 0],
+		["horn", "horn", 74],
+		["headlight", "headlight", 148],
+		["highbeam", "highbeam", 222],
 	]
 	for sp in left_specs:
-		var btn := _make_icon_btn(sp[0], sp[1], Vector2(4, sp[2]), 66.0, left_buttons)
+		var btn := _make_icon_btn(sp[0], sp[1], Vector2(2, sp[2]), 64.0, left_buttons)
 		_register_target(sp[0], btn)
 
-	# 5. Top-center horizontal function bar (8 circular buttons)
-	var top_specs := [
-		["settings", "settings"],
-		["camera", "camera"],
-		["difflock", "difflock"],
-		["highbeam", "highbeam"],
-		["repair", "repair"],
-		["recover", "recover"],
+	# 9. Right-edge quick utility icons beside minimap
+	var right_specs := [
+		["difflock", "difflock", 0],
+		["repair", "repair", 70],
+		["recover", "recover", 140],
+		["engine", "engine", 210],
 	]
-	var total_w := top_specs.size() * 72 - 8
-	var start_x := (720.0 - total_w) * 0.5
-	for i in range(top_specs.size()):
-		var sp: Array = top_specs[i]
-		var btn := _make_icon_btn(sp[0], sp[1], Vector2(start_x + i * 72.0, 6.0), 64.0, top_bar_buttons)
+	for sp in right_specs:
+		var btn := _make_icon_btn(sp[0], sp[1], Vector2(2, sp[2]), 62.0, right_quick_anchor)
 		_register_target(sp[0], btn)
 
-	# 6. Right quick buttons below speedometer (Handbrake + Pause)
-	var hb := _make_icon_btn("handbrake", "handbrake", Vector2(28, 4), 68.0, right_quick_anchor)
-	_register_target("handbrake", hb)
-	var rst := _make_icon_btn("pause", "settings", Vector2(114, 4), 68.0, right_quick_anchor)
-	_register_target("pause", rst)
-
-	# 7. Bottom-center Indicators, Hazard & Engine Start/Stop
+	# 10. Bottom-center compact Indicators & Hazard beside steering wheel
 	var btm_specs := [
 		["ind_left", "left"],
 		["hazard", "hazard"],
 		["ind_right", "right"],
-		["engine", "engine"],
 	]
-	var b_start := (420.0 - (btm_specs.size() * 76 - 10)) * 0.5
 	for i in range(btm_specs.size()):
 		var sp: Array = btm_specs[i]
-		var btn := _make_icon_btn(sp[0], sp[1], Vector2(b_start + i * 76.0, 6.0), 66.0, bottom_center_buttons)
+		var btn := _make_icon_btn(sp[0], sp[1], Vector2(i * 74.0, 2.0), 64.0, bottom_center_buttons)
 		_register_target(sp[0], btn)
 
-	# 8. Register hold targets for pedals & fallback steer buttons
 	_register_target("brake", _brake_pedal)
 	_register_target("gas", _gas_pedal)
 	_register_target("steer_left", fallback_left_btn)
@@ -215,16 +267,16 @@ func _register_target(action: String, ctrl: Control) -> void:
 
 func _build_gear_selector() -> void:
 	var gear_normal := StyleBoxFlat.new()
-	gear_normal.bg_color = Color(0.08, 0.10, 0.14, 0.92)
-	gear_normal.border_color = Color(0.55, 0.60, 0.68, 0.45)
+	gear_normal.bg_color = Color(0.08, 0.10, 0.13, 0.92)
+	gear_normal.border_color = Color(0.60, 0.64, 0.70, 0.45)
 	gear_normal.set_border_width_all(1)
 	gear_normal.set_corner_radius_all(8)
 
 	var gear_pressed := gear_normal.duplicate() as StyleBoxFlat
-	gear_pressed.bg_color = Color(0.20, 0.24, 0.30, 0.98)
-	gear_pressed.border_color = Color(1.0, 0.84, 0.26, 0.95)
+	gear_pressed.bg_color = Color(0.24, 0.22, 0.12, 0.98)
+	gear_pressed.border_color = Color(1.0, 0.84, 0.22, 0.98)
 
-	for mode: String in ["P", "R", "N", "D", "M"]:
+	for mode: String in ["D", "N", "R", "P", "M"]:
 		var btn := Button.new()
 		btn.text = mode
 		btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -233,9 +285,7 @@ func _build_gear_selector() -> void:
 		btn.add_theme_stylebox_override("hover", gear_normal)
 		btn.add_theme_stylebox_override("pressed", gear_pressed)
 		btn.focus_mode = Control.FOCUS_NONE
-		btn.pressed.connect(func() -> void:
-			gear_mode_selected.emit(mode)
-		)
+		btn.pressed.connect(func() -> void: gear_mode_selected.emit(mode))
 		gear_box.add_child(btn)
 		_gear_btns[mode] = btn
 
@@ -246,14 +296,12 @@ func _build_gear_selector() -> void:
 	minus_btn.text = "-"
 	minus_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	minus_btn.add_theme_stylebox_override("normal", gear_normal)
-	minus_btn.add_theme_stylebox_override("pressed", gear_pressed)
 	minus_btn.focus_mode = Control.FOCUS_NONE
 	minus_btn.pressed.connect(func() -> void: manual_shift_pressed.emit(-1))
 	var plus_btn := Button.new()
 	plus_btn.text = "+"
 	plus_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	plus_btn.add_theme_stylebox_override("normal", gear_normal)
-	plus_btn.add_theme_stylebox_override("pressed", gear_pressed)
 	plus_btn.focus_mode = Control.FOCUS_NONE
 	plus_btn.pressed.connect(func() -> void: manual_shift_pressed.emit(1))
 	_manual_row.add_child(minus_btn)
@@ -261,10 +309,64 @@ func _build_gear_selector() -> void:
 	gear_box.add_child(_manual_row)
 
 
+func _build_terrain_selector() -> void:
+	for ch in terrain_bar.get_children():
+		ch.queue_free()
+	_terrain_btns.clear()
+	var icons: Array[String] = ["SAND", "ROCK", "MUD", "AUTO"]
+	for i in range(icons.size()):
+		var btn := Button.new()
+		btn.text = icons[i]
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.add_theme_font_size_override("font_size", 15)
+		btn.focus_mode = Control.FOCUS_NONE
+		var mode_i := i
+		btn.pressed.connect(func() -> void:
+			SaveManager.set_terrain_mode(mode_i)
+			show_race_toast("TERRAIN MODE: %s" % icons[mode_i], Color(1.0, 0.84, 0.22))
+			_sync_terrain_ui()
+		)
+		terrain_bar.add_child(btn)
+		_terrain_btns.append(btn)
+	_sync_terrain_ui()
+
+
+func _sync_terrain_ui() -> void:
+	var cur := SaveManager.terrain_mode
+	for i in range(_terrain_btns.size()):
+		var act := (i == cur)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.28, 0.22, 0.08, 0.96) if act else Color(0.06, 0.07, 0.09, 0.86)
+		sb.border_width_left = 2 if act else 1
+		sb.border_width_top = 2 if act else 1
+		sb.border_width_right = 2 if act else 1
+		sb.border_width_bottom = 3 if act else 1
+		sb.border_color = Color(1.0, 0.82, 0.18, 1.0) if act else Color(1, 1, 1, 0.22)
+		sb.corner_radius_top_left = 8
+		sb.corner_radius_top_right = 8
+		sb.corner_radius_bottom_left = 8
+		sb.corner_radius_bottom_right = 8
+		_terrain_btns[i].add_theme_stylebox_override("normal", sb)
+		_terrain_btns[i].add_theme_stylebox_override("hover", sb)
+		_terrain_btns[i].add_theme_color_override("font_color", Color(1.0, 0.86, 0.22) if act else Color(0.92, 0.94, 0.96))
+
+
+func _start_mission(idx: int) -> void:
+	_mission_idx = idx % MISSIONS.size()
+	var m: Dictionary = MISSIONS[_mission_idx]
+	_mission_time_left = float(m["time"])
+	_using_custom_wp = false
+	mission_title.text = String(m["title"])
+	if minimap != null:
+		minimap.set_mission_target(m["pos"], true)
+	if full_map != null:
+		full_map.set_mission_target(m["pos"], true)
+
+
 func _build_pause_menu() -> void:
 	_pause_overlay = ColorRect.new()
 	_pause_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	(_pause_overlay as ColorRect).color = Color(0.02, 0.04, 0.08, 0.72)
+	(_pause_overlay as ColorRect).color = Color(0.02, 0.04, 0.08, 0.74)
 	_pause_overlay.visible = false
 	_pause_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
 	$Root.add_child(_pause_overlay)
@@ -276,16 +378,10 @@ func _build_pause_menu() -> void:
 	var card := Panel.new()
 	card.custom_minimum_size = Vector2(460, 480)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.07, 0.10, 0.16, 0.96)
-	sb.border_color = Color(1, 1, 1, 0.35)
-	sb.border_width_left = 3
-	sb.border_width_top = 3
-	sb.border_width_right = 3
-	sb.border_width_bottom = 3
-	sb.corner_radius_top_left = 24
-	sb.corner_radius_top_right = 24
-	sb.corner_radius_bottom_right = 24
-	sb.corner_radius_bottom_left = 24
+	sb.bg_color = Color(0.06, 0.08, 0.11, 0.96)
+	sb.border_color = Color(1, 0.82, 0.2, 0.72)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(20)
 	card.add_theme_stylebox_override("panel", sb)
 	center.add_child(card)
 
@@ -304,7 +400,8 @@ func _build_pause_menu() -> void:
 	var title := Label.new()
 	title.text = "PAUSED"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 40)
+	title.add_theme_color_override("font_color", Color(1, 0.84, 0.22))
+	title.add_theme_font_size_override("font_size", 38)
 	vbox.add_child(title)
 
 	_add_menu_btn(vbox, "RESUME", func() -> void: set_paused(false))
@@ -334,7 +431,7 @@ func _build_pause_menu() -> void:
 func _build_destroyed_overlay() -> void:
 	_destroyed_overlay = ColorRect.new()
 	_destroyed_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	(_destroyed_overlay as ColorRect).color = Color(0.18, 0.02, 0.02, 0.62)
+	(_destroyed_overlay as ColorRect).color = Color(0.18, 0.02, 0.02, 0.65)
 	_destroyed_overlay.visible = false
 	$Root.add_child(_destroyed_overlay)
 
@@ -390,7 +487,7 @@ func _add_menu_btn(parent: VBoxContainer, text: String, cb: Callable) -> void:
 	var btn := Button.new()
 	btn.text = text
 	btn.custom_minimum_size = Vector2(0, 58)
-	btn.add_theme_font_size_override("font_size", 26)
+	btn.add_theme_font_size_override("font_size", 24)
 	btn.pressed.connect(cb)
 	parent.add_child(btn)
 
@@ -407,6 +504,8 @@ func _apply_settings() -> void:
 	var sc := SaveManager.hud_scale
 	steer_wheel_anchor.scale = Vector2(sc, sc)
 	pedals_anchor.scale = Vector2(sc, sc)
+	dash_anchor.scale = Vector2(sc, sc)
+	_sync_terrain_ui()
 
 
 func set_paused(value: bool) -> void:
@@ -429,6 +528,14 @@ func _process(delta: float) -> void:
 		if _popup_timer <= 0.0:
 			popup_label.visible = false
 
+	if not _paused:
+		_mission_time_left = maxf(0.0, _mission_time_left - delta)
+		var mins := int(_mission_time_left) / 60
+		var secs := int(_mission_time_left) % 60
+		timer_label.text = "%02d:%02d" % [mins, secs]
+		if _mission_time_left <= 0.1:
+			_start_mission(_mission_idx)
+
 
 # ----------------------------------------------------------------------------
 # Public Telemetry & State Sync API
@@ -439,11 +546,11 @@ func set_camera_mode(_mode_name: String) -> void:
 
 
 func set_coins(amount: int) -> void:
-	coins_label.text = "COINS: %d" % amount
+	coins_label.text = "%d" % amount
 
 
 func set_zone_name(zone_name: String) -> void:
-	zone_label.text = zone_name
+	zone_label.text = zone_name.to_upper()
 
 
 func set_storm_active(active: bool) -> void:
@@ -451,29 +558,38 @@ func set_storm_active(active: bool) -> void:
 
 
 func set_health(hp: float) -> void:
-	health_bar.value = clampf(hp, 0.0, 100.0)
+	_cur_hp = clampf(hp, 0.0, 100.0)
+	health_bar.value = _cur_hp
+	var dmg_pct := int(round(100.0 - _cur_hp))
+	damage_lbl.text = "DMG %d%%" % dmg_pct
+	obj2_lbl.text = "✓  Vehicle Integrity: %d%%" % int(round(_cur_hp))
 	if _hp_fill_style != null:
-		if hp > 60.0:
-			_hp_fill_style.bg_color = Color(0.24, 0.86, 0.44, 0.95)
-		elif hp > 30.0:
-			_hp_fill_style.bg_color = Color(0.98, 0.72, 0.16, 0.95)
+		if _cur_hp > 60.0:
+			_hp_fill_style.bg_color = Color(0.24, 0.88, 0.44, 0.96)
+		elif _cur_hp > 30.0:
+			_hp_fill_style.bg_color = Color(0.98, 0.72, 0.16, 0.96)
 		else:
-			_hp_fill_style.bg_color = Color(0.96, 0.22, 0.18, 0.95)
+			_hp_fill_style.bg_color = Color(0.96, 0.22, 0.18, 0.96)
 
 
 func set_fuel(fuel_pct: float) -> void:
-	fuel_bar.value = clampf(fuel_pct, 0.0, 100.0)
+	_cur_fuel = clampf(fuel_pct, 0.0, 100.0)
+	fuel_bar.value = _cur_fuel
+	fuel_lbl.text = "FUEL %d%%" % int(round(_cur_fuel))
 
 
 func set_telemetry(kmh: float, gear: String, rpm_norm: float) -> void:
-	if _speedo != null:
-		_speedo.set_values(kmh, gear, rpm_norm)
+	if _dashboard != null:
+		_dashboard.set_values(kmh, gear, rpm_norm, _cur_fuel, _cur_temp, _cur_hp, _cur_awd)
 
 
 func sync_vehicle_states(car: SimCar) -> void:
-	_set_icon_active("awd", car.awd_enabled, "4WD" if car.awd_enabled else "2WD")
+	_cur_temp = car.engine_temp
+	_cur_awd = car.awd_enabled
+	awd_tile_btn.text = "4×4\nAWD" if car.awd_enabled else "2WD\nRWD"
+	awd_tile_btn.add_theme_color_override("font_color", Color(0.32, 0.98, 0.48) if car.awd_enabled else Color(0.84, 0.86, 0.90))
+
 	_set_icon_active("difflock", car.diff_lock, "LOCK" if car.diff_lock else "")
-	_set_icon_active("drift", car.drift_assist)
 	_set_icon_active("headlight", car.headlight_mode == 1)
 	_set_icon_active("highbeam", car.headlight_mode == 2)
 	_set_icon_active("engine", car.engine_running)
@@ -487,7 +603,7 @@ func sync_vehicle_states(car: SimCar) -> void:
 		var b: Button = _gear_btns[m]
 		var is_sel := (car.gear_mode == m)
 		b.text = ("M%d" % car.manual_gear) if (m == "M" and is_sel) else m
-		b.modulate = Color(1.0, 0.86, 0.26, 1.0) if is_sel else Color(0.85, 0.88, 0.94, 0.85)
+		b.modulate = Color(1.0, 0.86, 0.18, 1.0) if is_sel else Color(0.85, 0.88, 0.92, 0.85)
 
 
 func _set_icon_active(action: String, is_active: bool, badge: String = "") -> void:
@@ -545,6 +661,34 @@ func update_minimap(
 ) -> void:
 	if minimap != null:
 		minimap.update_map(pos, forward_dir, air_pts, danger_pts)
+	if full_map != null and full_map_modal.visible:
+		full_map.update_map(pos, forward_dir, air_pts, danger_pts)
+
+	# Compass + live GPS distance + Mission completion check
+	var yaw_deg := rad_to_deg(atan2(forward_dir.x, -forward_dir.z))
+	var target: Vector2 = _custom_waypoint if _using_custom_wp else MISSIONS[_mission_idx]["pos"]
+	var dx := target.x - pos.x
+	var dz := target.y - pos.z
+	var dist := Vector2(dx, dz).length()
+	var bearing_deg := rad_to_deg(atan2(dx, -dz))
+
+	if _compass != null:
+		_compass.set_heading(yaw_deg, bearing_deg, true)
+	gps_pill.text = "▼  GPS %d m" % int(round(dist))
+	obj1_lbl.text = "□  %dm to objective (0/1)" % int(round(dist))
+
+	if dist < 24.0:
+		if _using_custom_wp:
+			_using_custom_wp = false
+			show_race_toast("WAYPOINT REACHED!", Color(1.0, 0.86, 0.22))
+			minimap.set_mission_target(MISSIONS[_mission_idx]["pos"], true)
+		else:
+			var m: Dictionary = MISSIONS[_mission_idx]
+			var reward := int(m["reward"])
+			var m_name := String(m["title"])
+			show_race_toast("MISSION COMPLETE: %s (+%dc)" % [m_name.to_upper(), reward], Color(0.32, 0.98, 0.56))
+			mission_completed.emit(m_name, reward)
+			_start_mission(_mission_idx + 1)
 
 
 func update_aircraft_hud(state: Dictionary) -> void:
@@ -589,7 +733,7 @@ func release_all() -> void:
 # ----------------------------------------------------------------------------
 
 func _input(event: InputEvent) -> void:
-	if _paused:
+	if _paused or full_map_modal.visible:
 		return
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
@@ -686,7 +830,7 @@ func _refresh() -> void:
 
 func _on_action_pressed(action: String) -> void:
 	match action:
-		"settings", "pause":
+		"pause":
 			set_paused(true)
 		"camera":
 			camera_switch_pressed.emit()
@@ -694,12 +838,8 @@ func _on_action_pressed(action: String) -> void:
 			repair_pressed.emit()
 		"recover":
 			reset_pressed.emit()
-		"awd":
-			awd_toggled.emit(true)
 		"difflock":
 			diff_lock_toggled.emit(true)
-		"drift":
-			drift_assist_toggled.emit(true)
 		"headlight":
 			headlights_pressed.emit()
 		"highbeam":
