@@ -3,10 +3,10 @@ class_name VehicleData
 ## Defines a Military Heavy-Desert Vehicle's category, 3D archetype,
 ## axle layout (4x4, 6x6, 8x8), armor, and physics tuning.
 
-@export var id := "sand_buggy"
-@export var display_name := "Sand Buggy Mk-II"
-@export var category := "Desert Vehicles" # "Army Trucks", "Tankers", "Desert Vehicles", "Armored"
-@export var archetype := "buggy" # Used by MilitaryVehicleBuilder
+@export var id := "post_apocalyptic_uaz"
+@export var display_name := "Post-Apocalyptic UAZ"
+@export var category := "Desert 4x4"
+@export var archetype := "uaz_glb"
 @export var description := "Agile desert patrol buggy with long-travel suspension."
 @export var price := 0
 

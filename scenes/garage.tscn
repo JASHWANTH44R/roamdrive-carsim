@@ -256,7 +256,7 @@ theme_override_colors/font_color = Color(1, 0.97, 0.88, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.02, 0.92)
 theme_override_constants/outline_size = 8
 theme_override_font_sizes/font_size = 36
-text = "Sand Buggy Mk-II"
+text = "Post-Apocalyptic UAZ"
 horizontal_alignment = 1
 
 [node name="SubLabel" type="Label" parent="UI/VehicleBanner"]
@@ -265,7 +265,7 @@ theme_override_colors/font_color = Color(1, 0.8, 0.28, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.02, 0.9)
 theme_override_constants/outline_size = 5
 theme_override_font_sizes/font_size = 18
-text = "DESERT VEHICLES  ·  4x4  ·  AWD"
+text = "DESERT 4x4  ·  4x4  ·  AWD"
 horizontal_alignment = 1
 
 [node name="CategoryPanel" type="Panel" parent="UI"]
@@ -306,7 +306,7 @@ theme_override_constants/separation = 8
 layout_mode = 2
 theme_override_colors/font_color = Color(0.84, 0.86, 0.9, 0.88)
 theme_override_font_sizes/font_size = 14
-text = "Agile desert patrol buggy with long-travel suspension."
+text = "Armored post-apocalyptic 4x4 desert survival rig."
 horizontal_alignment = 1
 autowrap_mode = 2
 

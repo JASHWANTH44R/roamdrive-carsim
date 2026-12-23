@@ -1,9 +1,8 @@
 extends VehicleBody3D
 class_name SimCar
-## Heavy-Desert Military Vehicle Physics Controller.
-## Supports all 14 Military Vehicles (4x4, 6x6, 8x8) built dynamically via
-## MilitaryVehicleBuilder with realistic mass, torque, deep sand traction,
-## heavy braking, armor durability, diesel engine pitch, indicators & destruction.
+## Real 3D Post-Apocalyptic UAZ Vehicle Physics Controller.
+## Loads assets/models/post_apocalyptic_uaz.glb with independent spinning &
+## steering road wheels, desert sand traction, armor durability & paint shader.
 
 signal respawned
 signal drift_banked(points: int, combo: int, is_new_best: bool)
@@ -13,6 +12,7 @@ signal fuel_changed(fuel_pct: float)
 signal vehicle_destroyed
 
 const DAMAGE_SHADER := preload("res://shaders/car_damage.gdshader")
+const UAZ_MODEL := preload("res://assets/models/post_apocalyptic_uaz.glb")
 const GEAR_THRESHOLDS := [0.0, 0.16, 0.30, 0.46, 0.63, 0.82, 1.05]
 const MANUAL_SPEED_CAPS := [0.22, 0.36, 0.52, 0.70, 0.86, 1.00]
 const MANUAL_TORQUE_MULTS := [1.55, 1.32, 1.15, 1.00, 0.88, 0.78]
@@ -303,7 +303,7 @@ func apply_vehicle_config(cfg: Dictionary) -> void:
 	if car_audio != null:
 		car_audio.set_engine_pitch_multiplier(data.engine_pitch_mult)
 
-	# 2. Rebuild procedural 3D military body & multi-axle wheels
+	# 2. Rebuild real 3D Post-Apocalyptic UAZ model & independent spinning/steering wheels
 	for ch in body_visual.get_children():
 		body_visual.remove_child(ch)
 		ch.queue_free()
@@ -315,16 +315,75 @@ func apply_vehicle_config(cfg: Dictionary) -> void:
 	set_paint_color(paint)
 	set_wheel_style(wheel_style)
 
-	var built := MilitaryVehicleBuilder.build_vehicle(data, _paint_shader_mat, _rim_mat)
-	var body_root: Node3D = built["body_root"]
-	body_visual.add_child(body_root)
-	_headlight_mat = built["headlight_mat"]
-	_taillight_mat = built["taillight_mat"]
+	var model_root := UAZ_MODEL.instantiate() as Node3D
+	if model_root != null:
+		body_visual.add_child(model_root)
+		var body_mi := model_root.get_node_or_null("Body") as MeshInstance3D
+		if body_mi != null:
+			body_mi.material_override = _paint_shader_mat
 
-	_extra_wheels = built["wheels"]
-	for ew in _extra_wheels:
-		var wn: Node3D = ew["node"]
-		wheel_visuals_root.add_child(wn)
+		# Detach the 4 road wheels into steer/spin pivots centered cleanly at each hub
+		var wheel_specs: Array[Dictionary] = [
+			{"name": "WheelFL", "steers": true,  "is_left": true,  "is_front": true},
+			{"name": "WheelFR", "steers": true,  "is_left": false, "is_front": true},
+			{"name": "WheelRL", "steers": false, "is_left": true,  "is_front": false},
+			{"name": "WheelRR", "steers": false, "is_left": false, "is_front": false},
+		]
+		for ws: Dictionary in wheel_specs:
+			var wn := model_root.get_node_or_null(String(ws["name"])) as MeshInstance3D
+			if wn == null:
+				continue
+			var base_p := wn.position
+			model_root.remove_child(wn)
+			wn.position = Vector3.ZERO
+			wn.material_override = _rim_mat
+
+			var pivot := Node3D.new()
+			pivot.name = String(ws["name"]) + "Pivot"
+			pivot.position = base_p
+			var spin := Node3D.new()
+			spin.name = "Spin"
+			pivot.add_child(spin)
+			spin.add_child(wn)
+			wheel_visuals_root.add_child(pivot)
+			_extra_wheels.append({
+				"node": pivot,
+				"spin": spin,
+				"base_pos": base_p,
+				"steers": bool(ws["steers"]),
+				"is_left": bool(ws["is_left"]),
+				"is_front": bool(ws["is_front"]),
+			})
+
+	# Emissive headlight & taillight bars aligned to the real UAZ bumpers
+	_headlight_mat = StandardMaterial3D.new()
+	_headlight_mat.albedo_color = Color(1.0, 0.95, 0.78)
+	_headlight_mat.emission_enabled = true
+	_headlight_mat.emission = Color(1.0, 0.95, 0.78)
+	_headlight_mat.emission_energy_multiplier = 2.0
+
+	_taillight_mat = StandardMaterial3D.new()
+	_taillight_mat.albedo_color = Color(0.95, 0.14, 0.08)
+	_taillight_mat.emission_enabled = true
+	_taillight_mat.emission = Color(0.95, 0.14, 0.08)
+	_taillight_mat.emission_energy_multiplier = 1.6
+
+	for sx: float in [-0.72, 0.72]:
+		var hl_mi := MeshInstance3D.new()
+		var hl_bm := BoxMesh.new()
+		hl_bm.size = Vector3(0.28, 0.14, 0.06)
+		hl_bm.material = _headlight_mat
+		hl_mi.mesh = hl_bm
+		hl_mi.position = Vector3(sx, 1.32, 2.52)
+		body_visual.add_child(hl_mi)
+
+		var tl_mi := MeshInstance3D.new()
+		var tl_bm := BoxMesh.new()
+		tl_bm.size = Vector3(0.26, 0.12, 0.06)
+		tl_bm.material = _taillight_mat
+		tl_mi.mesh = tl_bm
+		tl_mi.position = Vector3(sx, 1.18, -2.50)
+		body_visual.add_child(tl_mi)
 
 	_update_lights()
 
@@ -340,14 +399,17 @@ func set_wheel_style(style_idx: int) -> void:
 		return
 	match style_idx:
 		1: # Desert Tan
-			_rim_mat.albedo_color = Color(0.68, 0.58, 0.38)
-			_rim_mat.metallic = 0.35
+			_rim_mat.albedo_color = Color(0.42, 0.36, 0.25)
+			_rim_mat.metallic = 0.28
+			_rim_mat.roughness = 0.72
 		2: # Steel Silver
-			_rim_mat.albedo_color = Color(0.76, 0.78, 0.82)
-			_rim_mat.metallic = 0.72
+			_rim_mat.albedo_color = Color(0.52, 0.54, 0.56)
+			_rim_mat.metallic = 0.55
+			_rim_mat.roughness = 0.55
 		_: # Tactical Dark
-			_rim_mat.albedo_color = Color(0.18, 0.20, 0.18)
-			_rim_mat.metallic = 0.52
+			_rim_mat.albedo_color = Color(0.11, 0.11, 0.11)
+			_rim_mat.metallic = 0.18
+			_rim_mat.roughness = 0.84
 
 
 func set_showcase_mode(enabled: bool) -> void:

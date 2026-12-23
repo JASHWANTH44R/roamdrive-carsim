@@ -11,6 +11,8 @@ class_name AircraftEntity
 
 enum Type { FIGHTER, HELI, TRANSPORT, FUTURISTIC }
 
+const F35_MODEL := preload("res://assets/models/f35_fighter.glb")
+
 signal attack_requested(aircraft: AircraftEntity, target_pos: Vector3, is_bomb_run: bool)
 
 var aircraft_type: int = Type.FIGHTER
@@ -229,27 +231,12 @@ func _build_visual() -> void:
 
 
 func _build_fighter() -> void:
-	var hull := _mat(Color(0.36, 0.40, 0.44), 0.40, 0.55)
-	var wing := _mat(Color(0.28, 0.31, 0.35), 0.48, 0.42)
-	var glass := _mat(Color(0.10, 0.24, 0.38), 0.10, 0.78)
-	var flame := _emissive_mat(Color(1.0, 0.52, 0.12), 3.0)
-
-	# Sleek cylindrical fuselage + pointed nose cone (-Z forward)
-	_cyl(Vector3(0, 0, 0.4), 0.72, 0.78, 9.5, hull, Vector3(PI * 0.5, 0, 0))
-	_cyl(Vector3(0, -0.05, -6.1), 0.06, 0.72, 3.6, hull, Vector3(PI * 0.5, 0, 0))
-	# Bubble canopy
-	_cyl(Vector3(0, 0.56, -2.5), 0.40, 0.52, 2.8, glass, Vector3(PI * 0.5, 0, 0))
-	# Swept delta wings (left & right angled!)
-	_box(Vector3(-2.9, -0.05, 0.8), Vector3(5.4, 0.14, 2.6), wing, Vector3(0, 0.46, 0))
-	_box(Vector3(2.9, -0.05, 0.8), Vector3(5.4, 0.14, 2.6), wing, Vector3(0, -0.46, 0))
-	# Rear horizontal stabs + twin angled tail fins
-	_box(Vector3(-1.7, 0.0, 4.4), Vector3(2.8, 0.12, 1.4), wing, Vector3(0, 0.35, 0))
-	_box(Vector3(1.7, 0.0, 4.4), Vector3(2.8, 0.12, 1.4), wing, Vector3(0, -0.35, 0))
-	_box(Vector3(-0.75, 1.05, 4.2), Vector3(0.14, 2.0, 1.6), wing, Vector3(0.28, 0, 0.24))
-	_box(Vector3(0.75, 1.05, 4.2), Vector3(0.14, 2.0, 1.6), wing, Vector3(0.28, 0, -0.24))
-	# Twin afterburners
-	_cyl(Vector3(-0.38, 0, 5.4), 0.32, 0.26, 0.9, flame, Vector3(PI * 0.5, 0, 0))
-	_cyl(Vector3(0.38, 0, 5.4), 0.32, 0.26, 0.9, flame, Vector3(PI * 0.5, 0, 0))
+	var f35 := F35_MODEL.instantiate() as Node3D
+	if f35 != null:
+		_visual_root.add_child(f35)
+	# Glowing afterburner flame behind the F-35's single exhaust nozzle (+Z rear)
+	var flame := _emissive_mat(Color(1.0, 0.48, 0.10), 3.6)
+	_cyl(Vector3(0, -0.15, 9.2), 0.72, 0.18, 2.8, flame, Vector3(PI * 0.5, 0, 0))
 
 
 func _build_heli() -> void:

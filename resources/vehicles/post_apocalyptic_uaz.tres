@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="VehicleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_data.gd" id="1_vd"]
+
+[resource]
+script = ExtResource("1_vd")
+id = "post_apocalyptic_uaz"
+display_name = "Post-Apocalyptic UAZ"
+category = "Desert 4x4"
+archetype = "uaz_glb"
+description = "Armored post-apocalyptic 4x4 desert survival rig with heavy frame, roof rack, and high-torque off-road suspension."
+price = 0
+default_color = Color(0.46, 0.42, 0.28, 1)
+axle_count = 2
+wheel_radius = 0.467
+wheel_width = 0.344
+wheelbase_len = 2.758
+track_half_w = 0.865
+chassis_length = 5.05
+chassis_width = 2.25
+chassis_height = 1.15
+collider_y = 1.32
+mass = 2350.0
+center_of_mass_y = 0.46
+max_engine_force = 6800.0
+reverse_force = 3400.0
+top_speed_kmh = 148.0
+brake_force = 135.0
+handbrake_force = 260.0
+front_friction = 3.5
+rear_friction = 3.8
+drift_rear_friction = 1.4
+suspension_stiffness = 56.0
+suspension_travel = 0.3
+wheel_rest_length = 0.34
+roll_influence = 0.08
+low_speed_steer_deg = 27.0
+steer_speed_deg = 122.0
+drift_score_bonus = 1.25
+armor_mult = 0.65
+engine_pitch_mult = 0.88
+awd_default = true

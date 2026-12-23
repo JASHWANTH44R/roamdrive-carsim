@@ -11,27 +11,10 @@ const SAVE_PATH := "user://save.cfg"
 const MAX_UPGRADE_LEVEL := 3
 
 const VEHICLE_PATHS := [
-	# Desert Vehicles (4)
-	"res://resources/vehicles/sand_buggy.tres",
-	"res://resources/vehicles/desert_patrol.tres",
-	"res://resources/vehicles/desert_rally.tres",
-	"res://resources/vehicles/sand_transport.tres",
-	# Army Trucks (4)
-	"res://resources/vehicles/army_6x6.tres",
-	"res://resources/vehicles/heavy_transport.tres",
-	"res://resources/vehicles/cargo_truck.tres",
-	"res://resources/vehicles/army_8x8.tres",
-	# Military Tankers (3)
-	"res://resources/vehicles/fuel_tanker.tres",
-	"res://resources/vehicles/water_tanker.tres",
-	"res://resources/vehicles/supply_tanker.tres",
-	# Armored Vehicles (3)
-	"res://resources/vehicles/armored_truck.tres",
-	"res://resources/vehicles/recovery_vehicle.tres",
-	"res://resources/vehicles/heavy_armored.tres",
+	"res://resources/vehicles/post_apocalyptic_uaz.tres",
 ]
 
-const CATEGORIES := ["All", "Army Trucks", "Tankers", "Desert Vehicles", "Armored"]
+const CATEGORIES := ["All", "Desert 4x4"]
 const UPGRADE_COSTS := [180, 420, 780]
 
 const WHEEL_STYLE_NAMES := ["Tactical Dark", "Desert Tan", "Steel Silver"]
@@ -40,8 +23,8 @@ const QUALITY_NAMES := ["Low", "Medium", "High"]
 const CONTROL_NAMES := ["Steering Wheel", "Buttons", "Tilt"]
 
 var coins := 1500
-var selected_vehicle_id := "sand_buggy"
-var unlocked_vehicles: Array[String] = ["sand_buggy", "army_6x6"]
+var selected_vehicle_id := "post_apocalyptic_uaz"
+var unlocked_vehicles: Array[String] = ["post_apocalyptic_uaz"]
 var best_drift_score := 0
 var best_jump_meters := 0.0
 
@@ -320,20 +303,20 @@ func load_game() -> void:
 	if cfg.load(SAVE_PATH) != OK:
 		return
 	coins = maxi(int(cfg.get_value("progress", "coins", coins)), 0)
-	selected_vehicle_id = String(cfg.get_value("progress", "selected_vehicle", "sand_buggy"))
-	var saved_unlocked: Variant = cfg.get_value("progress", "unlocked_vehicles", ["sand_buggy", "army_6x6"])
+	selected_vehicle_id = String(cfg.get_value("progress", "selected_vehicle", "post_apocalyptic_uaz"))
+	var saved_unlocked: Variant = cfg.get_value("progress", "unlocked_vehicles", ["post_apocalyptic_uaz"])
 	if saved_unlocked is Array:
 		unlocked_vehicles.clear()
 		for item in saved_unlocked:
 			var sid := String(item)
 			if _catalog_by_id.has(sid):
 				unlocked_vehicles.append(sid)
-	for free_id: String in ["sand_buggy", "army_6x6"]:
+	for free_id: String in ["post_apocalyptic_uaz"]:
 		if not unlocked_vehicles.has(free_id):
 			unlocked_vehicles.append(free_id)
-	# Migrate old civilian IDs seamlessly to military Sand Buggy Mk-II
+	# Migrate any removed vehicle IDs cleanly to the Post-Apocalyptic UAZ
 	if not _catalog_by_id.has(selected_vehicle_id) or not is_unlocked(selected_vehicle_id):
-		selected_vehicle_id = "sand_buggy"
+		selected_vehicle_id = "post_apocalyptic_uaz"
 
 	best_drift_score = int(cfg.get_value("progress", "best_drift_score", 0))
 	best_jump_meters = float(cfg.get_value("progress", "best_jump_meters", 0.0))
