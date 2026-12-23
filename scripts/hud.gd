@@ -361,7 +361,7 @@ func show_jump_toast(distance_m: float, coins_earned: int, is_best: bool) -> voi
 	popup_label.add_theme_color_override("font_color", Color(0.45, 0.92, 1.0, 1.0))
 
 
-func update_minimap(pos: Vector3, forward_dir: Vector3, traffic: Array[Vector3]) -> void:
+func update_minimap(pos: Vector3, forward_dir: Vector3, traffic: Array[Vector3] = []) -> void:
 	if minimap != null:
 		minimap.update_map(pos, forward_dir, traffic)
 
