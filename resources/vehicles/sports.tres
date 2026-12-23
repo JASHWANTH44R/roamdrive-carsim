@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1_vd")
 id = "sports"
-display_name = "Apex Coupe"
-description = "Low-slung sports car with blistering top speed and razor grip."
+display_name = "R8 Apex"
+description = "Track-tuned R8 V10 Plus with blistering top speed and razor grip."
 price = 600
 default_color = Color(0.12, 0.52, 0.96, 1)
 body_size = Vector3(1.96, 0.48, 4.44)

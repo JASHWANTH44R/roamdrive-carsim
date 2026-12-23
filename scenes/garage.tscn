@@ -256,6 +256,7 @@ theme_override_font_sizes/font_size = 20
 text = "Stock Silver"
 
 [node name="KitRow" type="HBoxContainer" parent="UI/CustomPanel/VBox"]
+visible = false
 layout_mode = 2
 
 [node name="Label" type="Label" parent="UI/CustomPanel/VBox/KitRow"]

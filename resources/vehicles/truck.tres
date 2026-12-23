@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1_vd")
 id = "truck"
-display_name = "Ridge Pickup"
-description = "Heavy utility truck with huge torque and plush off-road suspension."
+display_name = "R8 Rally"
+description = "Reinforced R8 suspension and high-torque gearing for big stunt jumps."
 price = 450
 default_color = Color(0.92, 0.62, 0.12, 1)
 body_size = Vector3(2.08, 0.72, 4.72)

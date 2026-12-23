@@ -4,8 +4,8 @@ class_name CrashSystem
 ##
 ## Features:
 ##   * Detects impacts from velocity change (reliable in both Jolt and GodotPhysics).
-##   * Applies vertex-dent deformation to the body shader (car_damage.gdshader).
-##   * Detaches bumpers, doors, and hood as tumbling RigidBody3D debris pieces.
+##   * Applies vertex-dent deformation & scuffing to the body shader (car_damage.gdshader).
+##   * Detaches optional named parts under DetachableParts as RigidBody3D debris.
 ##   * Bursts metallic sparks (GPUParticles3D) at the impact location.
 ##   * Plays a procedural metallic crunch/thud AudioStreamWAV (overridable).
 ##   * Fully repairs the car and clears debris on `repair()`.
@@ -14,22 +14,17 @@ signal damage_changed(health: float)
 signal crashed(severity: float, hit_point: Vector3)
 
 @export_group("Damage thresholds")
-## Minimum velocity delta (m/s) in a single physics tick to register as a crash.
 @export var min_impact_delta_mps := 4.2
-## Impact delta (m/s) that corresponds to 100% single-hit severity.
 @export var max_impact_delta_mps := 26.0
-## Health lost at max single-hit severity.
 @export var max_single_hit_damage := 58.0
-## Seconds between registered crash sounds/sparks so scraping stays clean.
 @export var impact_cooldown := 0.22
-## How long detached RigidBody3D parts remain before auto-freeing (mobile memory).
 @export var debris_lifetime := 14.0
 
 @export_group("Audio (optional override)")
 @export var impact_stream: AudioStream
 
-var health := 100.0 # 100 = mint, 0 = wrecked
-var damage_norm := 0.0 # 0..1
+var health := 100.0
+var damage_norm := 0.0
 
 var _car: VehicleBody3D
 var _body_mat: ShaderMaterial
@@ -98,8 +93,6 @@ func _physics_process(delta: float) -> void:
 	_prev_velocity = vel
 
 	if dv_len >= min_impact_delta_mps and _cooldown_timer <= 0.0:
-		# Ignore soft upward bounce from landing flat on wheels by checking horizontal
-		# or large total impulse (hard roof/wall hits still count cleanly).
 		var horiz_dv := Vector2(dv.x, dv.z).length()
 		if horiz_dv >= min_impact_delta_mps * 0.72 or dv_len >= min_impact_delta_mps * 1.65:
 			_handle_impact(dv, dv_len)
@@ -116,10 +109,9 @@ func _handle_impact(dv: Vector3, dv_len: float) -> void:
 	health = maxf(0.0, health - dmg)
 	damage_norm = 1.0 - (health / 100.0)
 
-	# Local-space direction toward the crushed side of the car.
 	var hit_dir_world := -dv.normalized()
 	_last_impact_dir = (_car.global_transform.basis.inverse() * hit_dir_world).normalized()
-	var hit_point := _car.global_position + Vector3(0.0, 0.75, 0.0) + hit_dir_world * 1.6
+	var hit_point := _car.global_position + Vector3(0.0, 0.65, 0.0) + hit_dir_world * 1.6
 
 	_sync_shader()
 	_spawn_sparks(hit_point, severity)
@@ -154,6 +146,8 @@ func _play_impact_sound(severity: float) -> void:
 
 
 func _check_detach_parts(hit_dir_world: Vector3, severity: float) -> void:
+	if _detachable.is_empty():
+		return
 	var dmg_pct := 100.0 - health
 	for entry in _detachable:
 		if bool(entry["detached"]):
@@ -197,7 +191,6 @@ func _detach_part(entry: Dictionary, hit_dir_world: Vector3, severity: float) ->
 	body.apply_central_impulse(pop * lerpf(65.0, 145.0, severity))
 	body.apply_torque_impulse(Vector3(randf_range(-18, 18), randf_range(-18, 18), randf_range(-18, 18)))
 
-	# Auto-cleanup after debris_lifetime seconds to keep Android memory flat.
 	var timer := _car.get_tree().create_timer(debris_lifetime)
 	timer.timeout.connect(func() -> void:
 		if is_instance_valid(body):
@@ -227,10 +220,6 @@ func repair() -> void:
 		_prev_velocity = _car.linear_velocity
 	damage_changed.emit(health)
 
-
-# ----------------------------------------------------------------------------
-# Procedural metallic crunch + low thud (one-shot WAV, 0.42s)
-# ----------------------------------------------------------------------------
 
 func _build_impact_sound() -> AudioStreamWAV:
 	const SAMPLE_RATE := 22050

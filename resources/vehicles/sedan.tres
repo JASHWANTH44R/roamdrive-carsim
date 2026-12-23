@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1_vd")
 id = "sedan"
-display_name = "City Sedan"
-description = "Balanced starter car. Stable handling and smooth drift entry."
+display_name = "R8 Street"
+description = "Balanced Audi R8 street setup. Smooth grip and predictable drift entry."
 price = 0
 default_color = Color(0.86, 0.22, 0.16, 1)
 body_size = Vector3(1.9, 0.56, 4.36)

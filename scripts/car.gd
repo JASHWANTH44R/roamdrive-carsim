@@ -1,16 +1,12 @@
 extends VehicleBody3D
 class_name SimCar
-## Full driving core (Stages 1–5):
-##   * Stage 1: VehicleBody3D + 4 VehicleWheel3D (+Z forward / MODEL_FRONT),
-##     speed-sensitive steering, handbrake, aero, auto-respawn, visual wheel rig.
-##   * Stage 2: drift physics (lower rear friction on handbrake), drift score &
-##     combo multiplier, rear tire smoke (GPUParticles3D), gears/RPM, CarAudio.
-##   * Stage 3: stunt jump airborne distance tracking, drift zone multiplier,
-##     night headlight toggle.
-##   * Stage 4: CrashSystem (vertex-dent shader, detachable RigidBody3D parts,
-##     sparks, impact sound, repair on reset).
-##   * Stage 5: VehicleData application, paint/wheel/body-kit customization,
-##     Lv 0..3 physics upgrades, optional Android tilt steering.
+## Full driving core (Stages 1–6) powered by the Audi R8 3D model (r8.fbx).
+##
+## * Automatically scales & centers r8.fbx to real-world dimensions (4.424 m length),
+##   grounds tires at Y=0, and separates the 4 wheel groups into spinning tires/rims
+##   and non-spinning brake calipers under WheelVisuals/Visual{FL,FR,RL,RR}.
+## * Supports live paint color, wheel rim finishes, night headlights + brake lights,
+##   vertex-dent CrashSystem, drift mode, tire smoke, stunt jumps, and CarAudio.
 
 signal respawned
 signal drift_banked(points: int, combo: int, is_new_best: bool)
@@ -19,6 +15,7 @@ signal damage_changed(health: float)
 
 const DAMAGE_SHADER := preload("res://shaders/car_damage.gdshader")
 const GEAR_THRESHOLDS := [0.0, 0.16, 0.30, 0.46, 0.63, 0.82, 1.05]
+const R8_TARGET_LENGTH_M := 4.424
 
 @export_group("Engine and brakes")
 @export var max_engine_force := 3000.0
@@ -60,27 +57,21 @@ const GEAR_THRESHOLDS := [0.0, 0.16, 0.30, 0.46, 0.63, 0.82, 1.05]
 @onready var wheel_fr: VehicleWheel3D = $WheelFR
 @onready var wheel_rl: VehicleWheel3D = $WheelRL
 @onready var wheel_rr: VehicleWheel3D = $WheelRR
-@onready var body_mesh: MeshInstance3D = $BodyMesh
-@onready var body_shape: CollisionShape3D = $BodyShape
-@onready var cabin_mesh: MeshInstance3D = $CabinMesh
+@onready var body_visual: Node3D = $BodyVisual
+@onready var r8_model: Node3D = get_node_or_null("BodyVisual/R8Model")
 @onready var smoke_rl: GPUParticles3D = get_node_or_null("SmokeRL")
 @onready var smoke_rr: GPUParticles3D = get_node_or_null("SmokeRR")
 @onready var car_audio: CarAudio = get_node_or_null("CarAudio")
 @onready var crash_system: CrashSystem = get_node_or_null("CrashSystem")
-@onready var kit_street: Node3D = get_node_or_null("BodyKitStreet")
-@onready var kit_gt: Node3D = get_node_or_null("BodyKitGT")
-@onready var detachable_parts: Node3D = get_node_or_null("DetachableParts")
-@onready var headlight_l: MeshInstance3D = get_node_or_null("HeadlightL")
-@onready var headlight_r: MeshInstance3D = get_node_or_null("HeadlightR")
 @onready var headlight_spot_l: SpotLight3D = get_node_or_null("HeadlightSpotL")
 @onready var headlight_spot_r: SpotLight3D = get_node_or_null("HeadlightSpotR")
 
 # --- Live input written by main.gd ------------------------------------------
-var touch_steer := 0.0          # +1 = left, -1 = right
-var touch_throttle := 0.0       # 0..1
-var touch_brake := 0.0          # 0..1
+var touch_steer := 0.0
+var touch_throttle := 0.0
+var touch_brake := 0.0
 var touch_handbrake := false
-var showcase_mode := false      # True in Garage/Menu turntable (no physics driving)
+var showcase_mode := false
 
 # --- Public telemetry / state -----------------------------------------------
 var is_drifting := false
@@ -114,7 +105,11 @@ var _takeoff_pos := Vector3.ZERO
 var _best_jump_m := 0.0
 
 var _paint_shader_mat: ShaderMaterial
+var _rim_mat: StandardMaterial3D
+var _headlight_mat: StandardMaterial3D
+var _taillight_mat: StandardMaterial3D
 var _current_paint := Color(0.86, 0.22, 0.16, 1.0)
+var _is_night := false
 
 
 func _ready() -> void:
@@ -132,7 +127,8 @@ func _ready() -> void:
 	_paint_shader_mat = ShaderMaterial.new()
 	_paint_shader_mat.shader = DAMAGE_SHADER
 	_paint_shader_mat.set_shader_parameter("paint_color", _current_paint)
-	body_mesh.material_override = _paint_shader_mat
+
+	_setup_r8_model()
 
 	if crash_system != null:
 		crash_system.set_body_material(_paint_shader_mat)
@@ -150,6 +146,222 @@ func _ready() -> void:
 	_set_smoke_emitting(smoke_rl, false)
 	_set_smoke_emitting(smoke_rr, false)
 	set_night_lights(false)
+
+
+# ----------------------------------------------------------------------------
+# Audi R8 FBX auto-rigging & material enhancement
+# ----------------------------------------------------------------------------
+
+func _setup_r8_model() -> void:
+	if r8_model == null:
+		return
+
+	var total_aabb := _get_aabb_in_root(r8_model, r8_model)
+	if total_aabb.size.z <= 0.0001:
+		return
+
+	var s := R8_TARGET_LENGTH_M / total_aabb.size.z
+	var raw_center := total_aabb.get_center()
+	var center_offset := Vector3(raw_center.x, total_aabb.position.y, raw_center.z)
+
+	_paint_shader_mat.set_shader_parameter("mesh_center", raw_center)
+
+	# Align the car body centered on X/Z with tire bottoms at Y = 0.
+	r8_model.scale = Vector3(s, s, s)
+	r8_model.position = -center_offset * s
+
+	# Split the 4 wheel assemblies from r8_model into WheelVisuals pivots.
+	var wheel_specs := [
+		{"group": "Group2", "caliper": "Group4", "wheel": wheel_fl, "visual": "VisualFL", "smoke": smoke_rl},
+		{"group": "Group169", "caliper": "Group171", "wheel": wheel_fr, "visual": "VisualFR", "smoke": null},
+		{"group": "Group11", "caliper": "Group13", "wheel": wheel_rl, "visual": "VisualRL", "smoke": null},
+		{"group": "Group178", "caliper": "Group180", "wheel": wheel_rr, "visual": "VisualRR", "smoke": smoke_rr},
+	]
+
+	for spec in wheel_specs:
+		var wg := r8_model.find_child(String(spec["group"]), true, false) as Node3D
+		var visual := get_node_or_null("WheelVisuals/" + String(spec["visual"])) as Node3D
+		var phys_wheel: VehicleWheel3D = spec["wheel"]
+		if wg == null or visual == null or phys_wheel == null:
+			continue
+
+		var spin := visual.get_node_or_null("Spin") as Node3D
+		var tyre_mesh := _find_mesh_by_material(wg, "tyre")
+		var tyre_aabb := _get_aabb_in_root(tyre_mesh if tyre_mesh != null else wg, r8_model)
+		var wheel_center_raw := tyre_aabb.get_center()
+		var wheel_radius_m := clampf(tyre_aabb.size.y * 0.5 * s, 0.25, 0.45)
+		var mount_m := (wheel_center_raw - center_offset) * s
+
+		phys_wheel.wheel_radius = wheel_radius_m
+		phys_wheel.position = Vector3(mount_m.x, mount_m.y + phys_wheel.wheel_rest_length, mount_m.z)
+		visual.position = mount_m
+
+		var smoke_node: GPUParticles3D = spec["smoke"]
+		if smoke_node != null:
+			smoke_node.position = Vector3(mount_m.x, 0.06, mount_m.z)
+
+		# Keep brake caliper on Visual (steers with hub, does not spin).
+		var cal := wg.find_child(String(spec["caliper"]), true, false) as Node3D
+		if cal != null:
+			var cal_rel := _get_relative_transform(cal, r8_model)
+			var cal_pivot := Node3D.new()
+			cal_pivot.name = "CaliperPivot"
+			cal_pivot.scale = Vector3(s, s, s)
+			cal_pivot.position = -wheel_center_raw * s
+			visual.add_child(cal_pivot)
+			cal.get_parent().remove_child(cal)
+			cal_pivot.add_child(cal)
+			cal.transform = cal_rel
+
+		# Move tire + rim + rotor into Spin centered at (0,0,0).
+		if spin != null:
+			var wg_rel := _get_relative_transform(wg, r8_model)
+			var spin_pivot := Node3D.new()
+			spin_pivot.name = "WheelMeshPivot"
+			spin_pivot.scale = Vector3(s, s, s)
+			spin_pivot.position = -wheel_center_raw * s
+			spin.add_child(spin_pivot)
+			wg.get_parent().remove_child(wg)
+			spin_pivot.add_child(wg)
+			wg.transform = wg_rel
+
+	_setup_r8_materials()
+
+
+func _setup_r8_materials() -> void:
+	_rim_mat = StandardMaterial3D.new()
+	_rim_mat.albedo_color = Color(0.82, 0.84, 0.88)
+	_rim_mat.metallic = 0.72
+	_rim_mat.roughness = 0.24
+
+	_headlight_mat = StandardMaterial3D.new()
+	_headlight_mat.albedo_color = Color(1.0, 0.97, 0.88)
+	_headlight_mat.emission_enabled = true
+	_headlight_mat.emission = Color(1.0, 0.95, 0.82)
+	_headlight_mat.emission_energy_multiplier = 1.4
+
+	_taillight_mat = StandardMaterial3D.new()
+	_taillight_mat.albedo_color = Color(0.88, 0.08, 0.06)
+	_taillight_mat.emission_enabled = true
+	_taillight_mat.emission = Color(1.0, 0.08, 0.05)
+	_taillight_mat.emission_energy_multiplier = 1.5
+
+	var tyre_mat := StandardMaterial3D.new()
+	tyre_mat.albedo_color = Color(0.05, 0.05, 0.06)
+	tyre_mat.roughness = 0.88
+
+	var glass_win_mat := StandardMaterial3D.new()
+	glass_win_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_win_mat.albedo_color = Color(0.05, 0.08, 0.13, 0.76)
+	glass_win_mat.metallic = 0.35
+	glass_win_mat.roughness = 0.08
+
+	var glass_lamp_mat := StandardMaterial3D.new()
+	glass_lamp_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_lamp_mat.albedo_color = Color(0.86, 0.92, 0.98, 0.30)
+	glass_lamp_mat.roughness = 0.08
+
+	var chrome_mat := StandardMaterial3D.new()
+	chrome_mat.albedo_color = Color(0.86, 0.88, 0.90)
+	chrome_mat.metallic = 0.88
+	chrome_mat.roughness = 0.16
+
+	var gloss_black_mat := StandardMaterial3D.new()
+	gloss_black_mat.albedo_color = Color(0.07, 0.07, 0.09)
+	gloss_black_mat.metallic = 0.18
+	gloss_black_mat.roughness = 0.18
+
+	var roots: Array[Node] = []
+	if body_visual != null:
+		roots.append(body_visual)
+	var wv := get_node_or_null("WheelVisuals")
+	if wv != null:
+		roots.append(wv)
+
+	for root in roots:
+		var stack: Array[Node] = [root]
+		while not stack.is_empty():
+			var cur: Node = stack.pop_back()
+			if cur is MeshInstance3D:
+				var mi := cur as MeshInstance3D
+				if mi.mesh != null:
+					for idx in range(mi.mesh.get_surface_count()):
+						var mat := mi.get_active_material(idx)
+						var mname := ""
+						if mat != null:
+							mname = mat.resource_name.to_lower()
+						if mname == "":
+							mname = mi.mesh.surface_get_name(idx).to_lower()
+						if mname.contains("body_color"):
+							mi.set_surface_override_material(idx, _paint_shader_mat)
+						elif mname.contains("rims_1"):
+							mi.set_surface_override_material(idx, _rim_mat)
+						elif mname.contains("tyre"):
+							mi.set_surface_override_material(idx, tyre_mat)
+						elif mname.contains("glass_window"):
+							mi.set_surface_override_material(idx, glass_win_mat)
+						elif mname.contains("glass_lamp") or mname.contains("glass_projector"):
+							mi.set_surface_override_material(idx, glass_lamp_mat)
+						elif mname == "light":
+							mi.set_surface_override_material(idx, _headlight_mat)
+						elif mname.contains("tail_light"):
+							mi.set_surface_override_material(idx, _taillight_mat)
+						elif mname.contains("chrome"):
+							mi.set_surface_override_material(idx, chrome_mat)
+						elif mname.contains("black_gloss"):
+							mi.set_surface_override_material(idx, gloss_black_mat)
+			for ch in cur.get_children():
+				stack.append(ch)
+
+
+func _find_mesh_by_material(node: Node, mat_substr: String) -> MeshInstance3D:
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				for idx in range(mi.mesh.get_surface_count()):
+					var mat := mi.get_active_material(idx)
+					var mname := mat.resource_name.to_lower() if mat != null else ""
+					if mname == "":
+						mname = mi.mesh.surface_get_name(idx).to_lower()
+					if mname.contains(mat_substr):
+						return mi
+		for ch in cur.get_children():
+			stack.append(ch)
+	return null
+
+
+func _get_relative_transform(node: Node3D, ancestor: Node3D) -> Transform3D:
+	var xform := Transform3D.IDENTITY
+	var cur: Node = node
+	while cur != null and cur != ancestor:
+		if cur is Node3D:
+			xform = (cur as Node3D).transform * xform
+		cur = cur.get_parent()
+	return xform
+
+
+func _get_aabb_in_root(node: Node3D, root: Node3D) -> AABB:
+	var result := AABB()
+	var has_box := false
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				var rel := _get_relative_transform(mi, root)
+				var box := rel * mi.mesh.get_aabb()
+				if not has_box:
+					result = box
+					has_box = true
+				else:
+					result = result.merge(box)
+		for ch in cur.get_children():
+			stack.append(ch)
+	return result
 
 
 func _make_wheel_entry(wheel: VehicleWheel3D, visual_name: String, steers: bool) -> Dictionary:
@@ -177,14 +389,12 @@ func apply_vehicle_config(cfg: Dictionary) -> void:
 
 	var paint: Color = cfg.get("paint", data.default_color)
 	var wheel_style: int = int(cfg.get("wheel_style", 0))
-	var body_kit: int = int(cfg.get("body_kit", 0))
 	var eng_lvl: int = int(cfg.get("engine_lvl", 0))
 	var tire_lvl: int = int(cfg.get("tires_lvl", 0))
 	var susp_lvl: int = int(cfg.get("suspension_lvl", 0))
 
-	# Real physics upgrades (Lv 0..3)
 	mass = data.mass
-	center_of_mass = Vector3(0.0, data.center_of_mass_y - susp_lvl * 0.025, 0.0)
+	center_of_mass = Vector3(0.0, maxf(0.24, data.center_of_mass_y - susp_lvl * 0.025), 0.0)
 	max_engine_force = data.max_engine_force * (1.0 + eng_lvl * 0.14)
 	reverse_force = data.reverse_force * (1.0 + eng_lvl * 0.10)
 	top_speed_kmh = data.top_speed_kmh * (1.0 + eng_lvl * 0.07)
@@ -206,86 +416,36 @@ func apply_vehicle_config(cfg: Dictionary) -> void:
 	_rear_friction = rear_grip
 
 	for w in [wheel_fl, wheel_fr, wheel_rl, wheel_rr]:
-		w.wheel_radius = data.wheel_radius
-		w.wheel_rest_length = data.wheel_rest_length
-		w.suspension_travel = data.suspension_travel
 		w.suspension_stiffness = stiff
 		w.wheel_roll_influence = roll
 
-	# Body & cabin proportions
-	if body_mesh != null:
-		var bm := BoxMesh.new()
-		bm.size = data.body_size
-		body_mesh.mesh = bm
-		body_mesh.position.y = data.body_y
-	if body_shape != null:
-		var bs := BoxShape3D.new()
-		bs.size = Vector3(data.body_size.x * 0.98, data.body_size.y + 0.04, data.body_size.z * 0.98)
-		body_shape.shape = bs
-		body_shape.position.y = data.body_y
-	if cabin_mesh != null:
-		var cm := BoxMesh.new()
-		cm.size = data.cabin_size
-		var glass_mat := StandardMaterial3D.new()
-		glass_mat.albedo_color = Color(0.07, 0.11, 0.17, 1.0)
-		glass_mat.metallic = 0.45
-		glass_mat.roughness = 0.12
-		cm.material = glass_mat
-		cabin_mesh.mesh = cm
-		cabin_mesh.position = data.cabin_offset
-
 	set_paint_color(paint)
 	set_wheel_style(wheel_style)
-	set_body_kit(body_kit, data.has_spoiler)
 
 
 func set_paint_color(color: Color) -> void:
 	_current_paint = color
 	if _paint_shader_mat != null:
 		_paint_shader_mat.set_shader_parameter("paint_color", color)
-	if detachable_parts != null:
-		for part in detachable_parts.get_children():
-			if part is MeshInstance3D and part.name in ["DoorL", "DoorR", "Hood"]:
-				var mat := StandardMaterial3D.new()
-				mat.albedo_color = color
-				mat.metallic = 0.28
-				mat.roughness = 0.30
-				part.material_override = mat
 
 
 func set_wheel_style(style_idx: int) -> void:
-	var rim_color := Color(0.82, 0.84, 0.87)
-	var metallic := 0.6
+	if _rim_mat == null:
+		return
 	match style_idx:
 		1: # Sport Gold
-			rim_color = Color(0.95, 0.74, 0.22)
-			metallic = 0.78
+			_rim_mat.albedo_color = Color(0.95, 0.74, 0.22)
+			_rim_mat.metallic = 0.80
 		2: # Deep Dark
-			rim_color = Color(0.14, 0.15, 0.18)
-			metallic = 0.7
-	var rim_mat := StandardMaterial3D.new()
-	rim_mat.albedo_color = rim_color
-	rim_mat.metallic = metallic
-	rim_mat.roughness = 0.28
-
-	for entry in _wheel_rig:
-		var spin: Node3D = entry["spin"]
-		if spin == null:
-			continue
-		var hub := spin.get_node_or_null("Hubcap") as MeshInstance3D
-		var spoke := spin.get_node_or_null("Spoke") as MeshInstance3D
-		if hub != null:
-			hub.material_override = rim_mat
-		if spoke != null:
-			spoke.material_override = rim_mat
-			spoke.visible = style_idx != 2 # Deep dish hides single spoke bar
+			_rim_mat.albedo_color = Color(0.14, 0.15, 0.18)
+			_rim_mat.metallic = 0.72
+		_: # Stock Silver
+			_rim_mat.albedo_color = Color(0.82, 0.84, 0.88)
+			_rim_mat.metallic = 0.72
 
 
-func set_body_kit(kit_idx: int, vehicle_has_spoiler: bool = false) -> void:
-	if kit_street != null:
-		kit_street.visible = kit_idx >= 1
-	if kit_gt != null:
-		kit_gt.visible = kit_idx >= 2 or vehicle_has_spoiler
+func set_body_kit(_kit_idx: int, _vehicle_has_spoiler: bool = false) -> void:
+	pass
 
 
 func set_showcase_mode(enabled: bool) -> void:
@@ -300,25 +460,23 @@ func set_showcase_mode(enabled: bool) -> void:
 
 
 func set_night_lights(is_night: bool) -> void:
+	_is_night = is_night
 	if headlight_spot_l != null:
 		headlight_spot_l.visible = is_night
 	if headlight_spot_r != null:
 		headlight_spot_r.visible = is_night
-	for hl: MeshInstance3D in [headlight_l, headlight_r]:
-		if hl != null and hl.mesh != null:
-			var mat: Material = hl.get_active_material(0)
-			if mat is StandardMaterial3D:
-				(mat as StandardMaterial3D).emission_energy_multiplier = 3.2 if is_night else 1.4
-
-
-func set_in_drift_zone(active: bool, multiplier: float = 2.0) -> void:
-	in_drift_zone = active
-	drift_zone_multiplier = multiplier if active else 1.0
+	if _headlight_mat != null:
+		_headlight_mat.emission_energy_multiplier = 3.5 if is_night else 1.4
 
 
 # ----------------------------------------------------------------------------
 # Public API
 # ----------------------------------------------------------------------------
+
+func set_in_drift_zone(active: bool, multiplier: float = 2.0) -> void:
+	in_drift_zone = active
+	drift_zone_multiplier = multiplier if active else 1.0
+
 
 func set_touch_input(steer: float, throttle: float, brake: float, handbrake: bool) -> void:
 	touch_steer = clampf(steer, -1.0, 1.0)
@@ -389,12 +547,10 @@ func _physics_process(delta: float) -> void:
 	if showcase_mode:
 		return
 
-	# --- 1. Gather keyboard + touch + optional tilt input ------------------
 	var kb_steer := Input.get_axis("steer_right", "steer_left")
 	var tilt_steer := 0.0
 	if SaveManager.control_mode == 1:
 		var accel := Input.get_accelerometer()
-		# Landscape phone tilt around X/Y (inverted for intuitive steering).
 		tilt_steer = clampf(-accel.y / 4.2, -1.0, 1.0)
 		if absf(tilt_steer) < 0.08:
 			tilt_steer = 0.0
@@ -408,7 +564,6 @@ func _physics_process(delta: float) -> void:
 	var speed := linear_velocity.length()
 	var speed_kmh := speed * 3.6
 
-	# --- 2. Speed-sensitive steering ---------------------------------------
 	var speed_t := clampf(speed / top_mps, 0.0, 1.0)
 	var max_steer := deg_to_rad(lerpf(low_speed_steer_deg, high_speed_steer_deg, sqrt(speed_t)))
 	var target_angle := steer_in * max_steer
@@ -418,14 +573,12 @@ func _physics_process(delta: float) -> void:
 	_steer_angle = move_toward(_steer_angle, target_angle, steer_rate * delta)
 	steering = _steer_angle
 
-	# --- 3. Rear grip modulation (drift mode on handbrake) -----------------
 	var target_rear_friction := drift_rear_friction if handbrake else _base_rear_friction
 	var friction_rate := drift_friction_drop_rate if handbrake else drift_friction_recover_rate
 	_rear_friction = lerpf(_rear_friction, target_rear_friction, 1.0 - exp(-friction_rate * delta))
 	wheel_rl.wheel_friction_slip = _rear_friction
 	wheel_rr.wheel_friction_slip = _rear_friction
 
-	# --- 4. Engine, foot brake, reverse, handbrake ---------------------------
 	var drive := 0.0
 	var foot_brake := 0.0
 
@@ -458,7 +611,10 @@ func _physics_process(delta: float) -> void:
 	wheel_rl.brake = rear_brake
 	wheel_rr.brake = rear_brake
 
-	# --- 5. Aero: drag + downforce -------------------------------------------
+	if _taillight_mat != null:
+		var braking_now := foot_brake > 1.0 or handbrake
+		_taillight_mat.emission_energy_multiplier = 3.6 if braking_now else (2.0 if _is_night else 1.2)
+
 	var planar := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
 	var planar_speed := planar.length()
 	if planar_speed > 0.05:
@@ -467,7 +623,6 @@ func _physics_process(delta: float) -> void:
 	if downforce > 0.0:
 		apply_central_force(-global_transform.basis.y.normalized() * downforce)
 
-	# --- 6. Drift scoring, stunt jump tracking, smoke, gears, audio ----------
 	_update_drift_state(delta, fwd_speed, speed_kmh, handbrake, planar)
 	if is_drifting and absf(angular_velocity.y) > drift_max_yaw_rate:
 		angular_velocity.y = lerpf(
@@ -481,7 +636,6 @@ func _physics_process(delta: float) -> void:
 	if car_audio != null:
 		car_audio.update_audio(delta, rpm_norm, throttle, speed_t, skid_intensity)
 
-	# --- 7. Safety net: flip / fall auto-respawn -----------------------------
 	var up_y := global_transform.basis.y.normalized().y
 	if up_y < 0.25 and speed < 3.0:
 		_flip_timer += delta
@@ -494,7 +648,6 @@ func _physics_process(delta: float) -> void:
 		respawn()
 		return
 
-	# --- 8. Cosmetic wheels ---------------------------------------------------
 	_update_wheel_visuals(delta)
 
 
@@ -668,7 +821,7 @@ func _update_wheel_visuals(delta: float) -> void:
 	var rest := wheel_fl.wheel_rest_length
 	var radius := wheel_fl.wheel_radius
 	var max_travel := wheel_fl.suspension_travel
-	var droop_extra := 0.08
+	var droop_extra := 0.06
 	var up := global_transform.basis.y.normalized()
 	var down := -up
 

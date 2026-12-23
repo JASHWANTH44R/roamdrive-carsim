@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1_vd")
 id = "drift_car"
-display_name = "Slide Spec"
-description = "Tuned rear-drive drift machine. Easy slides and 1.5x drift score."
+display_name = "R8 Drift Spec"
+description = "Rear-biased R8 drift machine. Effortless slides and 1.5x drift score."
 price = 900
 default_color = Color(0.58, 0.22, 0.94, 1)
 body_size = Vector3(1.98, 0.5, 4.38)
