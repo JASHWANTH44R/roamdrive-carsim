@@ -34,6 +34,8 @@ const QUALITY_NAMES := ["Low", "Medium", "High"]
 const CONTROL_NAMES := ["Steering Wheel", "Buttons", "Tilt"]
 const SUSPENSION_NAMES := ["Soft", "Balanced", "Stiff"]
 const TERRAIN_NAMES := ["SAND", "ROCK", "MUD", "AUTO"]
+const SIZE_NAMES := ["Small", "Medium", "Large"]
+const HUD_POS_NAMES := ["Compact", "Standard", "Wide"]
 
 var coins := 1500
 var selected_vehicle_id := "post_apocalyptic_uaz"
@@ -48,7 +50,11 @@ var master_volume := 0.85
 var control_mode := 0
 var steer_sensitivity := 1.0
 var brake_sensitivity := 1.0
-var hud_scale := 1.0
+var hud_scale := 1.15      # Default 115% per mobile ergonomics update
+var wheel_size := 1        # 0=Small, 1=Medium, 2=Large
+var pedal_size := 1        # 0=Small, 1=Medium, 2=Large
+var hud_opacity := 0.94    # 0.45..1.00
+var hud_pos_preset := 1    # 0=Compact, 1=Standard, 2=Wide
 var traction_control := true
 var stability_assist := true
 var auto_transmission := true
@@ -313,7 +319,31 @@ func set_terrain_mode(mode: int) -> void:
 
 
 func set_hud_scale(val: float) -> void:
-	hud_scale = clampf(val, 0.8, 1.2)
+	hud_scale = clampf(val, 0.85, 1.30)
+	save_game()
+	settings_changed.emit()
+
+
+func set_wheel_size(sz: int) -> void:
+	wheel_size = clampi(sz, 0, SIZE_NAMES.size() - 1)
+	save_game()
+	settings_changed.emit()
+
+
+func set_pedal_size(sz: int) -> void:
+	pedal_size = clampi(sz, 0, SIZE_NAMES.size() - 1)
+	save_game()
+	settings_changed.emit()
+
+
+func set_hud_opacity(val: float) -> void:
+	hud_opacity = clampf(val, 0.45, 1.0)
+	save_game()
+	settings_changed.emit()
+
+
+func set_hud_pos_preset(preset: int) -> void:
+	hud_pos_preset = clampi(preset, 0, HUD_POS_NAMES.size() - 1)
 	save_game()
 	settings_changed.emit()
 
@@ -351,6 +381,10 @@ func save_game() -> void:
 	cfg.set_value("settings", "steer_sensitivity", steer_sensitivity)
 	cfg.set_value("settings", "brake_sensitivity", brake_sensitivity)
 	cfg.set_value("settings", "hud_scale", hud_scale)
+	cfg.set_value("settings", "wheel_size", wheel_size)
+	cfg.set_value("settings", "pedal_size", pedal_size)
+	cfg.set_value("settings", "hud_opacity", hud_opacity)
+	cfg.set_value("settings", "hud_pos_preset", hud_pos_preset)
 	cfg.set_value("settings", "traction_control", traction_control)
 	cfg.set_value("settings", "stability_assist", stability_assist)
 	cfg.set_value("settings", "auto_transmission", auto_transmission)
@@ -396,7 +430,11 @@ func load_game() -> void:
 	control_mode = clampi(int(cfg.get_value("settings", "control_mode", 0)), 0, CONTROL_NAMES.size() - 1)
 	steer_sensitivity = clampf(float(cfg.get_value("settings", "steer_sensitivity", 1.0)), 0.5, 2.0)
 	brake_sensitivity = clampf(float(cfg.get_value("settings", "brake_sensitivity", 1.0)), 0.5, 1.8)
-	hud_scale = clampf(float(cfg.get_value("settings", "hud_scale", 1.0)), 0.8, 1.2)
+	hud_scale = clampf(float(cfg.get_value("settings", "hud_scale", 1.15)), 0.85, 1.30)
+	wheel_size = clampi(int(cfg.get_value("settings", "wheel_size", 1)), 0, SIZE_NAMES.size() - 1)
+	pedal_size = clampi(int(cfg.get_value("settings", "pedal_size", 1)), 0, SIZE_NAMES.size() - 1)
+	hud_opacity = clampf(float(cfg.get_value("settings", "hud_opacity", 0.94)), 0.45, 1.0)
+	hud_pos_preset = clampi(int(cfg.get_value("settings", "hud_pos_preset", 1)), 0, HUD_POS_NAMES.size() - 1)
 	traction_control = bool(cfg.get_value("settings", "traction_control", true))
 	stability_assist = bool(cfg.get_value("settings", "stability_assist", true))
 	auto_transmission = bool(cfg.get_value("settings", "auto_transmission", true))

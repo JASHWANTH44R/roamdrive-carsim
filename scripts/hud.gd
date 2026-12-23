@@ -190,48 +190,48 @@ func _build_widgets() -> void:
 	_wheel_ctrl.steer_changed.connect(func(v: float) -> void: steer_value = v)
 	steer_wheel_anchor.add_child(_wheel_ctrl)
 
-	# 6. Bottom-right Metallic Pedals
+	# 6. Bottom-right Enlarged Metallic Pedals (generous 48px separation!)
 	_brake_pedal = HudWidgets.MetallicPedal.new()
 	_brake_pedal.pedal_kind = "brake"
-	_brake_pedal.position = Vector2(18, 72)
-	_brake_pedal.size = Vector2(168, 250)
+	_brake_pedal.position = Vector2(10, 86)
+	_brake_pedal.size = Vector2(182, 268)
 	_brake_pedal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pedals_anchor.add_child(_brake_pedal)
 
 	_gas_pedal = HudWidgets.MetallicPedal.new()
 	_gas_pedal.pedal_kind = "gas"
-	_gas_pedal.position = Vector2(214, 4)
-	_gas_pedal.size = Vector2(198, 320)
+	_gas_pedal.position = Vector2(240, 6)
+	_gas_pedal.size = Vector2(212, 348)
 	_gas_pedal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pedals_anchor.add_child(_gas_pedal)
 
-	# 7. Handbrake button tucked left of Brake pedal
-	var hb := _make_icon_btn("handbrake", "handbrake", Vector2(0, 0), 68.0, handbrake_anchor)
+	# 7. Enlarged Handbrake button tucked cleanly between Dashboard & Brake pedal
+	var hb := _make_icon_btn("handbrake", "handbrake", Vector2(0, 0), 82.0, handbrake_anchor)
 	_register_target("handbrake", hb)
 
-	# 8. Left-edge vertical automotive icons
+	# 8. Left-edge vertical automotive icons (enlarged 74px touch buttons!)
 	var left_specs := [
 		["camera", "camera", 0],
-		["horn", "horn", 74],
-		["headlight", "headlight", 148],
-		["highbeam", "highbeam", 222],
+		["horn", "horn", 80],
+		["headlight", "headlight", 160],
+		["highbeam", "highbeam", 240],
 	]
 	for sp in left_specs:
-		var btn := _make_icon_btn(sp[0], sp[1], Vector2(2, sp[2]), 64.0, left_buttons)
+		var btn := _make_icon_btn(sp[0], sp[1], Vector2(2, sp[2]), 74.0, left_buttons)
 		_register_target(sp[0], btn)
 
-	# 9. Right-edge quick utility icons beside minimap
+	# 9. Right-edge quick utility icons beside minimap (72px touch buttons!)
 	var right_specs := [
 		["difflock", "difflock", 0],
-		["repair", "repair", 70],
-		["recover", "recover", 140],
-		["engine", "engine", 210],
+		["repair", "repair", 78],
+		["recover", "recover", 156],
+		["engine", "engine", 234],
 	]
 	for sp in right_specs:
-		var btn := _make_icon_btn(sp[0], sp[1], Vector2(2, sp[2]), 62.0, right_quick_anchor)
+		var btn := _make_icon_btn(sp[0], sp[1], Vector2(2, sp[2]), 72.0, right_quick_anchor)
 		_register_target(sp[0], btn)
 
-	# 10. Bottom-center compact Indicators & Hazard beside steering wheel
+	# 10. Bottom-center Indicators & Hazard (70px buttons clear of wheel & dashboard!)
 	var btm_specs := [
 		["ind_left", "left"],
 		["hazard", "hazard"],
@@ -239,7 +239,7 @@ func _build_widgets() -> void:
 	]
 	for i in range(btm_specs.size()):
 		var sp: Array = btm_specs[i]
-		var btn := _make_icon_btn(sp[0], sp[1], Vector2(i * 74.0, 2.0), 64.0, bottom_center_buttons)
+		var btn := _make_icon_btn(sp[0], sp[1], Vector2(i * 76.0, 2.0), 70.0, bottom_center_buttons)
 		_register_target(sp[0], btn)
 
 	_register_target("brake", _brake_pedal)
@@ -280,7 +280,7 @@ func _build_gear_selector() -> void:
 		var btn := Button.new()
 		btn.text = mode
 		btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		btn.add_theme_font_size_override("font_size", 22)
+		btn.add_theme_font_size_override("font_size", 25)
 		btn.add_theme_stylebox_override("normal", gear_normal)
 		btn.add_theme_stylebox_override("hover", gear_normal)
 		btn.add_theme_stylebox_override("pressed", gear_pressed)
@@ -501,10 +501,43 @@ func _apply_settings() -> void:
 		if mode != 0:
 			_wheel_ctrl.reset_wheel()
 			steer_value = 0.0
-	var sc := SaveManager.hud_scale
-	steer_wheel_anchor.scale = Vector2(sc, sc)
-	pedals_anchor.scale = Vector2(sc, sc)
-	dash_anchor.scale = Vector2(sc, sc)
+
+	var sc := SaveManager.hud_scale # Default 1.15 (115%)
+	var ws_mult := 0.85 if SaveManager.wheel_size == 0 else (1.16 if SaveManager.wheel_size == 2 else 1.0)
+	var ps_mult := 0.85 if SaveManager.pedal_size == 0 else (1.12 if SaveManager.pedal_size == 2 else 1.0)
+	var w_scale := clampf(sc * ws_mult, 0.72, 1.35)
+	var p_scale := clampf(sc * ps_mult, 0.72, 1.28)
+	var d_scale := clampf(sc, 0.90, 1.06)
+
+	steer_wheel_anchor.scale = Vector2(w_scale, w_scale)
+	pedals_anchor.scale = Vector2(p_scale, p_scale)
+	dash_anchor.scale = Vector2(d_scale, d_scale)
+
+	# Control positioning preset (0=Compact inward, 1=Standard, 2=Wide edge)
+	var pos_shift := 24.0 if SaveManager.hud_pos_preset == 0 else (-12.0 if SaveManager.hud_pos_preset == 2 else 0.0)
+	var safe_l := 0.0
+	var safe_r := 0.0
+	if OS.has_feature("android"):
+		var win_sz := DisplayServer.window_get_size()
+		var safe := DisplayServer.get_display_safe_area()
+		if win_sz.x > 0 and safe.size.x > 0:
+			var ratio := 1920.0 / float(win_sz.x)
+			safe_l = clampf(float(safe.position.x) * ratio, 0.0, 56.0)
+			safe_r = clampf(float(win_sz.x - safe.end.x) * ratio, 0.0, 56.0)
+
+	steer_wheel_anchor.offset_left = 26.0 + safe_l + pos_shift
+	steer_wheel_anchor.offset_right = steer_wheel_anchor.offset_left + 336.0
+	left_buttons.offset_left = 20.0 + safe_l
+	left_buttons.offset_right = left_buttons.offset_left + 82.0
+	pedals_anchor.offset_right = -22.0 - safe_r - pos_shift
+	pedals_anchor.offset_left = pedals_anchor.offset_right - 464.0
+	terrain_bar.offset_right = -20.0 - safe_r
+	terrain_bar.offset_left = terrain_bar.offset_right - 436.0
+
+	# Button opacity (applies to controls without dimming alerts/modals)
+	var op := SaveManager.hud_opacity
+	for ctrl: Control in [steer_wheel_anchor, pedals_anchor, left_buttons, right_quick_anchor, bottom_center_buttons, handbrake_anchor, awd_tile_btn, terrain_bar, dash_anchor]:
+		ctrl.modulate.a = op
 	_sync_terrain_ui()
 
 
@@ -586,8 +619,8 @@ func set_telemetry(kmh: float, gear: String, rpm_norm: float) -> void:
 func sync_vehicle_states(car: SimCar) -> void:
 	_cur_temp = car.engine_temp
 	_cur_awd = car.awd_enabled
-	awd_tile_btn.text = "4×4\nAWD" if car.awd_enabled else "2WD\nRWD"
-	awd_tile_btn.add_theme_color_override("font_color", Color(0.32, 0.98, 0.48) if car.awd_enabled else Color(0.84, 0.86, 0.90))
+	awd_tile_btn.text = "2WD  |  [4WD]" if car.awd_enabled else "[2WD]  |  4WD"
+	awd_tile_btn.add_theme_color_override("font_color", Color(1.0, 0.84, 0.22) if car.awd_enabled else Color(0.84, 0.86, 0.90))
 
 	_set_icon_active("difflock", car.diff_lock, "LOCK" if car.diff_lock else "")
 	_set_icon_active("headlight", car.headlight_mode == 1)
@@ -790,7 +823,12 @@ func _hit_test(pos: Vector2) -> String:
 	for i in range(_target_order.size() - 1, -1, -1):
 		var action: String = _target_order[i]
 		var ctrl: Control = _touch_targets[action]
-		if ctrl.is_visible_in_tree() and ctrl.get_global_rect().has_point(pos):
+		if not ctrl.is_visible_in_tree():
+			continue
+		var rect := ctrl.get_global_rect()
+		# Slightly padded hitboxes on circular buttons for reliable thumb taps!
+		var pad := 10.0 if _icon_buttons.has(action) else 4.0
+		if rect.grow(pad).has_point(pos):
 			return action
 	return ""
 

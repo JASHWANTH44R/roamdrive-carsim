@@ -37,8 +37,10 @@ class SteeringWheelControl extends Control:
 		queue_redraw()
 
 	func handle_pointer_down(id: int, pos: Vector2) -> bool:
-		var center := get_global_rect().get_center()
-		var radius := minf(size.x, size.y) * 0.50
+		var rect := get_global_rect()
+		var center := rect.get_center()
+		# Use scaled global rect size so hitboxes ALWAYS match the enlarged wheel!
+		var radius := minf(rect.size.x, rect.size.y) * 0.54
 		var dist := pos.distance_to(center)
 		if dist <= radius:
 			_active_pointer = id
@@ -50,14 +52,15 @@ class SteeringWheelControl extends Control:
 	func handle_pointer_move(id: int, pos: Vector2) -> void:
 		if id != _active_pointer or not _is_dragging:
 			return
-		var center := get_global_rect().get_center()
+		var rect := get_global_rect()
+		var center := rect.get_center()
 		var vec := pos - center
-		var radius := minf(size.x, size.y) * 0.50
-		# Inside-hub deadzone prevents wild atan2 ±180° flips/clipping when dragging across center!
-		if vec.length() < radius * 0.28:
+		var radius := minf(rect.size.x, rect.size.y) * 0.54
+		# Inside-hub deadzone prevents wild atan2 ±180° flips when dragging across center!
+		if vec.length() < radius * 0.24:
 			return
 		var cur_ang := vec.angle()
-		var delta_ang := clampf(wrapf(cur_ang - _grab_angle, -PI, PI), -0.35, 0.35)
+		var delta_ang := clampf(wrapf(cur_ang - _grab_angle, -PI, PI), -0.38, 0.38)
 		_grab_angle = cur_ang
 		var max_rad := deg_to_rad(max_visual_deg)
 		_angle_rad = clampf(_angle_rad + delta_ang * sensitivity, -max_rad, max_rad)
@@ -124,13 +127,27 @@ class SteeringWheelControl extends Control:
 			var p_out := Vector2(cos(a), sin(a)) * (r + rim_w * 0.42)
 			draw_line(p_in, p_out, Color(0.05, 0.05, 0.06, 0.48), 1.8, true)
 
-		# Red racing top-center alignment stripe
-		draw_arc(Vector2.ZERO, r, -PI * 0.5 - 0.09, -PI * 0.5 + 0.09, 10, Color(0.95, 0.22, 0.16, 0.98), rim_w * 0.92, true)
+		# Gold tactical top-center alignment stripe
+		draw_arc(Vector2.ZERO, r, -PI * 0.5 - 0.11, -PI * 0.5 + 0.11, 10, Color(1.0, 0.82, 0.14, 0.98), rim_w * 0.96, true)
 
-		# Center metallic airbag/horn hub
-		draw_circle(Vector2.ZERO, hub_r, Color(0.14, 0.15, 0.18, 0.98))
-		draw_arc(Vector2.ZERO, hub_r, 0.0, TAU, 36, Color(0.66, 0.70, 0.76, 0.9), 3.0, true)
-		draw_arc(Vector2.ZERO, hub_r * 0.62, 0.0, TAU, 28, Color(0.40, 0.44, 0.50, 0.65), 1.8, true)
+		# Sculpted 3D inner leather highlight arc & thumb bolsters at 10 & 2 o'clock
+		draw_arc(Vector2.ZERO, r - rim_w * 0.12, deg_to_rad(-155.0), deg_to_rad(-25.0), 28, Color(0.56, 0.58, 0.62, 0.35), 2.6, true)
+		for ba: float in [deg_to_rad(-148.0), deg_to_rad(-32.0)]:
+			var bp := Vector2(cos(ba), sin(ba)) * (r - rim_w * 0.38)
+			draw_circle(bp, rim_w * 0.36, Color(0.16, 0.17, 0.20, 0.96))
+
+		# Center metallic airbag/horn hub + gold military star emblem
+		draw_circle(Vector2.ZERO, hub_r + 2.0, Color(0.06, 0.06, 0.07, 0.92))
+		draw_circle(Vector2.ZERO, hub_r, Color(0.13, 0.14, 0.17, 0.99))
+		draw_arc(Vector2.ZERO, hub_r, 0.0, TAU, 36, Color(0.72, 0.76, 0.82, 0.92), 3.4, true)
+		draw_circle(Vector2.ZERO, hub_r * 0.44, Color(0.08, 0.08, 0.09, 0.98))
+		draw_arc(Vector2.ZERO, hub_r * 0.44, 0.0, TAU, 24, Color(1.0, 0.80, 0.16, 0.95), 2.0, true)
+		var star_pts := PackedVector2Array()
+		for si in range(10):
+			var sang := -PI * 0.5 + float(si) * (TAU / 10.0)
+			var sr := hub_r * (0.31 if si % 2 == 0 else 0.13)
+			star_pts.append(Vector2(cos(sang), sin(sang)) * sr)
+		draw_colored_polygon(star_pts, Color(1.0, 0.82, 0.18, 0.98))
 
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -215,37 +232,32 @@ class MetallicPedal extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
-		var press_off := Vector2(0.0, 7.0) if pressed else Vector2.ZERO
-		var pad := Rect2(Vector2(6, 10) + press_off, size - Vector2(12, 20))
-		var base_col := Color(0.62, 0.65, 0.70, 0.92) if not pressed else Color(0.44, 0.48, 0.54, 0.95)
-		var hi_col := Color(0.88, 0.90, 0.94, 0.95)
-		var dark_col := Color(0.16, 0.18, 0.21, 0.92)
+		var press_off := Vector2(0.0, 10.0) if pressed else Vector2.ZERO
+		var inset := 6.0 if pressed else 0.0
+		var pad := Rect2(Vector2(6.0 + inset, 10.0 + inset) + press_off, size - Vector2(12.0 + inset * 2.0, 20.0 + inset * 2.0))
+		var base_col := Color(0.70, 0.73, 0.78, 0.94) if not pressed else Color(0.46, 0.50, 0.56, 0.98)
+		var hi_col := (Color(0.28, 0.96, 0.48, 1.0) if pedal_kind == "gas" else Color(1.0, 0.30, 0.24, 1.0)) if pressed else Color(0.94, 0.96, 0.98, 0.95)
+		var dark_col := Color(0.14, 0.16, 0.19, 0.96)
 
-		# Shadow under pedal
-		draw_rect(Rect2(pad.position + Vector2(3, 6), pad.size), Color(0, 0, 0, 0.45), true)
-		# Metallic pedal plate
+		# Grounded drop shadow
+		draw_rect(Rect2(pad.position + Vector2(4, 7), pad.size), Color(0, 0, 0, 0.52), true)
+		# Brushed metallic pedal body + subtle bevel edge
 		draw_rect(pad, base_col, true)
-		draw_rect(pad, hi_col, false, 2.5)
+		draw_rect(Rect2(pad.position + Vector2(2, 2), Vector2(pad.size.x * 0.42, pad.size.y - 4)), Color(0.86, 0.88, 0.92, 0.26), true)
+		draw_rect(pad, hi_col, false, 4.0 if pressed else 3.0)
 
 		if pedal_kind == "gas":
-			# Tall brushed aluminum pedal with circular grip holes
-			var cols := 3
-			var rows := 5
-			for ry in range(rows):
-				for cx in range(cols):
-					var px := pad.position.x + pad.size.x * (0.24 + float(cx) * 0.26)
-					var py := pad.position.y + pad.size.y * (0.16 + float(ry) * 0.17)
-					draw_circle(Vector2(px, py), minf(pad.size.x, pad.size.y) * 0.08, dark_col)
-			# Subtle green accent strip at bottom
-			draw_rect(Rect2(pad.position.x + 4, pad.end.y - 6, pad.size.x - 8, 4), Color(0.24, 0.88, 0.46, 0.85), true)
+			# Tall brushed aluminum pedal with 7 wide horizontal rubber grip bars
+			for i in range(7):
+				var ry := pad.position.y + pad.size.y * (0.10 + float(i) * 0.115)
+				draw_rect(Rect2(pad.position.x + 14, ry, pad.size.x - 28, pad.size.y * 0.055), dark_col, true)
+			draw_rect(Rect2(pad.position.x + 4, pad.end.y - 8, pad.size.x - 8, 6), Color(0.24, 0.94, 0.48, 0.95), true)
 		else:
-			# Wide brake pedal with horizontal rubber grip ribs
-			var ribs := 5
-			for i in range(ribs):
-				var ry := pad.position.y + pad.size.y * (0.16 + float(i) * 0.16)
-				draw_rect(Rect2(pad.position.x + 10, ry, pad.size.x - 20, pad.size.y * 0.075), dark_col, true)
-			# Subtle red accent strip at bottom
-			draw_rect(Rect2(pad.position.x + 4, pad.end.y - 6, pad.size.x - 8, 4), Color(0.95, 0.24, 0.20, 0.85), true)
+			# Wide brake pedal with 5 bold rubber grip bars
+			for i in range(5):
+				var ry := pad.position.y + pad.size.y * (0.14 + float(i) * 0.155)
+				draw_rect(Rect2(pad.position.x + 14, ry, pad.size.x - 28, pad.size.y * 0.085), dark_col, true)
+			draw_rect(Rect2(pad.position.x + 4, pad.end.y - 8, pad.size.x - 8, 6), Color(0.98, 0.26, 0.20, 0.95), true)
 
 
 # ============================================================================
@@ -520,72 +532,71 @@ class MilitaryDashboard extends Control:
 		var cx := w * 0.5
 		var font := ThemeDB.fallback_font
 
-		# Dark curved cockpit backing plate
+		# Dark curved cockpit backing plate (enlarged for crisp mobile readability!)
 		var back := PackedVector2Array([
-			Vector2(cx - 245, h),
-			Vector2(cx - 225, h - 68),
-			Vector2(cx - 125, h - 86),
-			Vector2(cx - 88, 12),
-			Vector2(cx + 88, 12),
-			Vector2(cx + 125, h - 86),
-			Vector2(cx + 225, h - 68),
-			Vector2(cx + 245, h),
+			Vector2(cx - 275, h),
+			Vector2(cx - 252, h - 78),
+			Vector2(cx - 140, h - 98),
+			Vector2(cx - 98, 10),
+			Vector2(cx + 98, 10),
+			Vector2(cx + 140, h - 98),
+			Vector2(cx + 252, h - 78),
+			Vector2(cx + 275, h),
 		])
-		draw_colored_polygon(back, Color(0.05, 0.06, 0.08, 0.88))
-		draw_polyline(back, Color(0.86, 0.72, 0.36, 0.55), 2.0, true)
+		draw_colored_polygon(back, Color(0.05, 0.06, 0.08, 0.90))
+		draw_polyline(back, Color(0.94, 0.76, 0.30, 0.65), 2.4, true)
 
 		# Center curved RPM arc (0..6)
 		var rc := Vector2(cx, h - 18)
-		var rr := 96.0
+		var rr := 108.0
 		var a0 := deg_to_rad(192.0)
 		var asweep := deg_to_rad(156.0)
-		draw_arc(rc, rr, a0, a0 + asweep, 32, Color(0.20, 0.22, 0.26, 0.9), 10.0, true)
-		var rpm_col := Color(0.98, 0.76, 0.16, 0.98) if rpm_norm < 0.78 else Color(0.98, 0.24, 0.18, 0.98)
+		draw_arc(rc, rr, a0, a0 + asweep, 32, Color(0.20, 0.22, 0.26, 0.94), 13.0, true)
+		var rpm_col := Color(0.98, 0.78, 0.16, 0.98) if rpm_norm < 0.78 else Color(0.98, 0.24, 0.18, 0.98)
 		if rpm_norm > 0.02:
-			draw_arc(rc, rr, a0, a0 + asweep * rpm_norm, 28, rpm_col, 10.0, true)
-		draw_arc(rc, rr, a0 + asweep * 0.78, a0 + asweep, 12, Color(0.94, 0.20, 0.14, 0.85), 3.0, true)
+			draw_arc(rc, rr, a0, a0 + asweep * rpm_norm, 28, rpm_col, 13.0, true)
+		draw_arc(rc, rr, a0 + asweep * 0.78, a0 + asweep, 12, Color(0.96, 0.20, 0.14, 0.92), 4.0, true)
 
-		# RPM ticks 0..6
+		# Bold RPM ticks 0..6
 		for i in range(7):
 			var frac := float(i) / 6.0
 			var ang := a0 + frac * asweep
 			var d := Vector2(cos(ang), sin(ang))
-			draw_line(rc + d * (rr - 9.0), rc + d * (rr + 4.0), Color(1, 1, 1, 0.9), 2.0)
+			draw_line(rc + d * (rr - 11.0), rc + d * (rr + 5.0), Color(1, 1, 1, 0.95), 2.4)
 			if font != null:
-				draw_string(font, rc + d * (rr - 24.0) + Vector2(-8, 5), str(i), HORIZONTAL_ALIGNMENT_CENTER, 16, 12, Color(0.94, 0.95, 0.97, 0.95))
+				draw_string(font, rc + d * (rr - 28.0) + Vector2(-9, 6), str(i), HORIZONTAL_ALIGNMENT_CENTER, 18, 15, Color(0.96, 0.97, 0.98, 0.98))
 
-		# Large digital speedometer + gear readout
+		# Large high-contrast digital speedometer + bold gear indicator
 		if font != null:
-			draw_string(font, Vector2(cx - 58, h - 54), "%d" % int(round(speed_kmh)), HORIZONTAL_ALIGNMENT_CENTER, 86, 40, Color(1, 1, 1, 1))
-			draw_string(font, Vector2(cx + 22, h - 54), "km/h", HORIZONTAL_ALIGNMENT_LEFT, 48, 15, Color(0.84, 0.86, 0.90, 0.92))
-			var gc := Color(1.0, 0.84, 0.20, 1.0)
-			draw_string(font, Vector2(cx - 72, h - 14), gear_text, HORIZONTAL_ALIGNMENT_CENTER, 32, 16, gc)
+			draw_string(font, Vector2(cx - 72, h - 56), "%d" % int(round(speed_kmh)), HORIZONTAL_ALIGNMENT_CENTER, 102, 50, Color(1, 1, 1, 1))
+			draw_string(font, Vector2(cx + 28, h - 56), "km/h", HORIZONTAL_ALIGNMENT_LEFT, 58, 18, Color(0.88, 0.90, 0.94, 0.95))
+			var gc := Color(1.0, 0.86, 0.18, 1.0)
+			draw_string(font, Vector2(cx - 86, h - 14), gear_text, HORIZONTAL_ALIGNMENT_CENTER, 42, 22, gc)
 
 		# Bottom-center 4x4 chassis health graphic
-		var chassis_col := Color(0.28, 0.94, 0.42) if health_norm > 0.6 else (Color(0.98, 0.76, 0.16) if health_norm > 0.3 else Color(0.96, 0.24, 0.18))
-		var ch := Rect2(cx - 26, h - 28, 52, 20)
-		draw_rect(ch, Color(0.14, 0.16, 0.2, 0.95), true)
-		draw_rect(ch, chassis_col, false, 1.8)
-		for wx: float in [-32.0, 24.0]:
-			for wy: float in [-28.0, -14.0]:
-				draw_rect(Rect2(cx + wx, h + wy, 8, 7), chassis_col if awd_on or wy > -20.0 else Color(0.45, 0.48, 0.52), true)
+		var chassis_col := Color(0.28, 0.96, 0.44) if health_norm > 0.6 else (Color(0.98, 0.78, 0.16) if health_norm > 0.3 else Color(0.96, 0.24, 0.18))
+		var ch := Rect2(cx - 28, h - 32, 56, 22)
+		draw_rect(ch, Color(0.14, 0.16, 0.2, 0.96), true)
+		draw_rect(ch, chassis_col, false, 2.2)
+		for wx: float in [-36.0, 28.0]:
+			for wy: float in [-32.0, -16.0]:
+				draw_rect(Rect2(cx + wx, h + wy, 9, 8), chassis_col if awd_on or wy > -22.0 else Color(0.45, 0.48, 0.52), true)
 		if font != null:
-			draw_string(font, Vector2(cx + 38, h - 14), "4x4" if awd_on else "2WD", HORIZONTAL_ALIGNMENT_LEFT, 40, 13, Color(0.32, 0.96, 0.48) if awd_on else Color(0.75, 0.78, 0.82))
+			draw_string(font, Vector2(cx + 42, h - 14), "4WD" if awd_on else "2WD", HORIZONTAL_ALIGNMENT_LEFT, 46, 16, Color(0.32, 0.98, 0.48) if awd_on else Color(0.82, 0.85, 0.88))
 
-		# Left Fuel sub-dial (E - F)
-		_draw_sub_dial(Vector2(cx - 170, h - 14), 48.0, fuel_norm, Color(0.28, 0.92, 0.38) if fuel_norm > 0.25 else Color(0.98, 0.24, 0.18), "E", "F", font)
-		# Right Engine Temp sub-dial (C - H)
-		_draw_sub_dial(Vector2(cx + 170, h - 14), 48.0, temp_norm, Color(0.98, 0.24, 0.18) if temp_norm > 0.78 else Color(0.28, 0.92, 0.38), "C", "H", font)
+		# Larger Fuel (E-F) & Engine Temp (C-H) sub-dials
+		_draw_sub_dial(Vector2(cx - 190, h - 16), 54.0, fuel_norm, Color(0.28, 0.94, 0.40) if fuel_norm > 0.25 else Color(0.98, 0.24, 0.18), "E", "F", font)
+		_draw_sub_dial(Vector2(cx + 190, h - 16), 54.0, temp_norm, Color(0.98, 0.24, 0.18) if temp_norm > 0.78 else Color(0.28, 0.94, 0.40), "C", "H", font)
 
 	func _draw_sub_dial(c: Vector2, r: float, val: float, col: Color, lbl_l: String, lbl_r: String, font: Font) -> void:
 		var a0 := deg_to_rad(185.0)
 		var asweep := deg_to_rad(170.0)
-		draw_arc(c, r, a0, a0 + asweep, 20, Color(0.22, 0.24, 0.28, 0.9), 7.0, true)
-		draw_arc(c, r, a0, a0 + asweep * clampf(val, 0.0, 1.0), 18, col, 7.0, true)
+		draw_arc(c, r, a0, a0 + asweep, 20, Color(0.22, 0.24, 0.28, 0.92), 9.0, true)
+		draw_arc(c, r, a0, a0 + asweep * clampf(val, 0.0, 1.0), 18, col, 9.0, true)
 		var nang := a0 + asweep * clampf(val, 0.0, 1.0)
-		draw_line(c, c + Vector2(cos(nang), sin(nang)) * (r - 6.0), Color(1, 1, 1, 0.95), 2.4, true)
-		draw_circle(c, 5.0, Color(0.9, 0.92, 0.95))
+		draw_line(c, c + Vector2(cos(nang), sin(nang)) * (r - 8.0), Color(1, 1, 1, 0.98), 3.0, true)
+		draw_circle(c, 6.0, Color(0.95, 0.96, 0.98))
 		if font != null:
-			draw_string(font, c + Vector2(-r - 14, -4), lbl_l, HORIZONTAL_ALIGNMENT_CENTER, 16, 12, Color(0.9, 0.92, 0.95))
-			draw_string(font, c + Vector2(r - 2, -4), lbl_r, HORIZONTAL_ALIGNMENT_CENTER, 16, 12, Color(0.9, 0.92, 0.95))
+			draw_string(font, c + Vector2(-r - 18, -2), lbl_l, HORIZONTAL_ALIGNMENT_CENTER, 20, 15, Color(0.94, 0.95, 0.97))
+			draw_string(font, c + Vector2(r - 2, -2), lbl_r, HORIZONTAL_ALIGNMENT_CENTER, 20, 15, Color(0.94, 0.95, 0.97))
 
