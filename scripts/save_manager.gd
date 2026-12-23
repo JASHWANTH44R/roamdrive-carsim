@@ -11,10 +11,21 @@ const SAVE_PATH := "user://save.cfg"
 const MAX_UPGRADE_LEVEL := 3
 
 const VEHICLE_PATHS := [
+	# Desert 4x4 (3)
 	"res://resources/vehicles/post_apocalyptic_uaz.tres",
+	"res://resources/vehicles/desert_patrol.tres",
+	"res://resources/vehicles/sand_buggy.tres",
+	# Armored (2)
+	"res://resources/vehicles/armored_truck.tres",
+	"res://resources/vehicles/heavy_armored.tres",
+	# Tankers (1)
+	"res://resources/vehicles/fuel_tanker.tres",
+	# Heavy Trucks (2)
+	"res://resources/vehicles/army_6x6.tres",
+	"res://resources/vehicles/cargo_truck.tres",
 ]
 
-const CATEGORIES := ["All", "Desert 4x4"]
+const CATEGORIES := ["All", "Desert 4x4", "Armored", "Tankers", "Heavy Trucks"]
 const UPGRADE_COSTS := [180, 420, 780]
 
 const WHEEL_STYLE_NAMES := ["Tactical Dark", "Desert Tan", "Steel Silver"]
@@ -26,7 +37,8 @@ const TERRAIN_NAMES := ["SAND", "ROCK", "MUD", "AUTO"]
 
 var coins := 1500
 var selected_vehicle_id := "post_apocalyptic_uaz"
-var unlocked_vehicles: Array[String] = ["post_apocalyptic_uaz"]
+var test_drive_vehicle_id := "" # Non-persisted: lets players test drive any rig!
+var unlocked_vehicles: Array[String] = ["post_apocalyptic_uaz", "desert_patrol", "sand_buggy", "army_6x6"]
 var best_drift_score := 0
 var best_jump_meters := 0.0
 
@@ -369,7 +381,7 @@ func load_game() -> void:
 			var sid := String(item)
 			if _catalog_by_id.has(sid):
 				unlocked_vehicles.append(sid)
-	for free_id: String in ["post_apocalyptic_uaz"]:
+	for free_id: String in ["post_apocalyptic_uaz", "desert_patrol", "sand_buggy", "army_6x6"]:
 		if not unlocked_vehicles.has(free_id):
 			unlocked_vehicles.append(free_id)
 	# Migrate any removed vehicle IDs cleanly to the Post-Apocalyptic UAZ

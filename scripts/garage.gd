@@ -98,6 +98,9 @@ var _badge_labels: Array[Label] = []
 var _qs_switches: Dictionary = {}
 var _set_switches: Dictionary = {}
 var _susp_btns: Array[Button] = []
+var _thumb_cache: Dictionary = {} # vehicle_id -> ImageTexture
+var _thumb_card_rects: Dictionary = {} # vehicle_id -> TextureRect
+var _capturing_thumbs := false
 var _sound_icon: GarageWidgets.VectorIcon
 var _steer_val_lbl: Label
 var _brake_val_lbl: Label
@@ -174,7 +177,7 @@ func _ready() -> void:
 		if SaveManager.sound_enabled and preview_car.car_audio != null:
 			preview_car.car_audio.play_horn_pulse(0.24, true)
 	)
-	test_drive_btn.pressed.connect(_on_deploy_pressed)
+	test_drive_btn.pressed.connect(_on_test_drive_pressed)
 	$UI/CenterControls/DeployBtn.pressed.connect(_on_deploy_pressed)
 
 	# Right panel tabs
@@ -189,8 +192,7 @@ func _ready() -> void:
 			return
 		SaveManager.set_paint_color(v.id, c)
 		preview_car.set_paint_color(c)
-		thumb_car.set_paint_color(c)
-		_render_thumb_once()
+		_recapture_single_thumb(v.id)
 		_rebuild_cards()
 	)
 	wheel_btn.pressed.connect(func() -> void:
@@ -229,6 +231,7 @@ func _ready() -> void:
 	_apply_category("All", true)
 	_sync_center_btns()
 	_sync_settings_ui()
+	call_deferred("_capture_all_thumbnails")
 
 
 func _exit_tree() -> void:
@@ -383,9 +386,18 @@ func _process(delta: float) -> void:
 	if turntable != null:
 		turntable.rotation.y = lerpf(turntable.rotation.y, _orbit_yaw, 1.0 - exp(-9.0 * delta))
 
-	# Interior camera sits in the UAZ driver seat (verified clear ray through Body
-	# windshield opening & armored grate bars!) looking forward (-Z when yaw = PI).
-	var t_pivot := Vector3(-0.38, 2.12, -0.72) if _interior_view else Vector3(0.0, 1.55, 0.0)
+	# Dynamic interior driver-seat camera tailored per vehicle archetype
+	var cv := _current_vehicle()
+	var t_pivot := Vector3(0.0, 1.55, 0.0)
+	if _interior_view and cv != null:
+		if cv.archetype == "uaz_glb":
+			t_pivot = Vector3(-0.38, 2.12, -0.72)
+		elif cv.archetype == "buggy":
+			t_pivot = Vector3(0.0, 1.58, -0.05)
+		elif cv.archetype == "patrol":
+			t_pivot = Vector3(0.0, 1.95, -0.35)
+		else:
+			t_pivot = Vector3(0.0, 2.48, -cv.chassis_length * 0.24)
 	var t_cam := Vector3(0.0, 0.0, 0.0) if _interior_view else Vector3(0.0, 0.42, _target_cam_dist)
 	var t_fov := 74.0 if _interior_view else 45.0
 
@@ -806,8 +818,7 @@ func _build_paint_swatches() -> void:
 			SaveManager.set_paint_color(v.id, chosen)
 			color_picker.color = chosen
 			preview_car.set_paint_color(chosen)
-			thumb_car.set_paint_color(chosen)
-			_render_thumb_once()
+			_recapture_single_thumb(v.id)
 			_rebuild_cards()
 		)
 		swatch_row.add_child(btn)
@@ -920,6 +931,18 @@ func _on_deploy_pressed() -> void:
 	var v := _current_vehicle()
 	if v != null and SaveManager.is_unlocked(v.id):
 		SaveManager.select_vehicle(v.id)
+		SaveManager.test_drive_vehicle_id = ""
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+func _on_test_drive_pressed() -> void:
+	var v := _current_vehicle()
+	if v != null:
+		if SaveManager.is_unlocked(v.id):
+			SaveManager.select_vehicle(v.id)
+			SaveManager.test_drive_vehicle_id = ""
+		else:
+			SaveManager.test_drive_vehicle_id = v.id
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
@@ -942,9 +965,60 @@ func _on_coins_changed(_c: int) -> void:
 	_refresh()
 
 
-func _render_thumb_once() -> void:
-	if thumb_vp != null:
+func _capture_all_thumbnails() -> void:
+	if _capturing_thumbs or thumb_vp == null or thumb_car == null:
+		return
+	_capturing_thumbs = true
+	var thumb_cam := thumb_vp.get_node_or_null("ThumbCam") as Camera3D
+	for v: VehicleData in _all_vehicles:
+		if not is_inside_tree():
+			break
+		var cfg := SaveManager.get_vehicle_config(v.id)
+		thumb_car.apply_vehicle_config(cfg)
+		if thumb_cam != null:
+			var d := clampf(v.chassis_length * 1.15 + 1.4, 5.8, 10.6)
+			thumb_cam.position = Vector3(0.0, d * 0.40, d)
 		thumb_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		if not is_inside_tree():
+			break
+		var img := thumb_vp.get_texture().get_image()
+		if img != null and not img.is_empty():
+			var tex := ImageTexture.create_from_image(img)
+			_thumb_cache[v.id] = tex
+			if _thumb_card_rects.has(v.id):
+				var tr := _thumb_card_rects[v.id] as TextureRect
+				if is_instance_valid(tr):
+					tr.texture = tex
+	_capturing_thumbs = false
+
+
+func _recapture_single_thumb(vid: String) -> void:
+	if _capturing_thumbs or thumb_vp == null or thumb_car == null:
+		return
+	var v := SaveManager.get_vehicle(vid)
+	if v == null:
+		return
+	_capturing_thumbs = true
+	var thumb_cam := thumb_vp.get_node_or_null("ThumbCam") as Camera3D
+	thumb_car.apply_vehicle_config(SaveManager.get_vehicle_config(vid))
+	if thumb_cam != null:
+		var d := clampf(v.chassis_length * 1.15 + 1.4, 5.8, 10.6)
+		thumb_cam.position = Vector3(0.0, d * 0.40, d)
+	thumb_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	if is_inside_tree():
+		var img := thumb_vp.get_texture().get_image()
+		if img != null and not img.is_empty():
+			var tex := ImageTexture.create_from_image(img)
+			_thumb_cache[vid] = tex
+			if _thumb_card_rects.has(vid):
+				var tr := _thumb_card_rects[vid] as TextureRect
+				if is_instance_valid(tr):
+					tr.texture = tex
+	_capturing_thumbs = false
 
 
 func _update_stats_only() -> void:
@@ -997,8 +1071,6 @@ func _refresh() -> void:
 		return
 	var cfg := SaveManager.get_vehicle_config(v.id)
 	preview_car.apply_vehicle_config(cfg)
-	thumb_car.apply_vehicle_config(cfg)
-	_render_thumb_once()
 
 	var owned := 0
 	for av: VehicleData in _all_vehicles:
@@ -1055,17 +1127,17 @@ func _rebuild_cards() -> void:
 	for ch in card_row.get_children():
 		card_row.remove_child(ch)
 		ch.queue_free()
-
-	var thumb_tex: Texture2D = thumb_vp.get_texture() if thumb_vp != null else null
+	_thumb_card_rects.clear()
 
 	for i in range(_filtered.size()):
 		var v := _filtered[i]
 		var is_cur := (i == _browse_idx)
 		var unlocked := SaveManager.is_unlocked(v.id)
 		var equipped := (v.id == SaveManager.selected_vehicle_id)
+		var paint := SaveManager.get_paint_color(v.id)
 
 		var card := Button.new()
-		card.custom_minimum_size = Vector2(238, 128)
+		card.custom_minimum_size = Vector2(226, 128)
 		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		card.focus_mode = Control.FOCUS_NONE
 
@@ -1087,18 +1159,27 @@ func _rebuild_cards() -> void:
 		vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vbox.add_theme_constant_override("separation", 3)
 
-		# Real 3D vehicle thumbnail preview!
+		# Real unique per-vehicle 3D thumbnail preview!
 		var preview_wrap := Control.new()
 		preview_wrap.custom_minimum_size = Vector2(0, 74)
 		preview_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		preview_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+		var bg_tint := ColorRect.new()
+		bg_tint.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bg_tint.color = Color(paint.r * 0.55, paint.g * 0.55, paint.b * 0.55, 1.0)
+		bg_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		preview_wrap.add_child(bg_tint)
+
 		var tr := TextureRect.new()
 		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		tr.texture = thumb_tex
+		if _thumb_cache.has(v.id):
+			tr.texture = _thumb_cache[v.id]
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		preview_wrap.add_child(tr)
+		_thumb_card_rects[v.id] = tr
 
 		if equipped:
 			var chk := GarageWidgets.VectorIcon.new()

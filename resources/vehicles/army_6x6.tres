@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="VehicleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_data.gd" id="1_vd"]
+
+[resource]
+script = ExtResource("1_vd")
+id = "army_6x6"
+display_name = "Heavy Truck 6x6"
+category = "Heavy Trucks"
+archetype = "army_truck"
+description = "Classic canvas-covered 6x6 desert troop and supply truck."
+price = 0
+default_color = Color(0.36, 0.41, 0.27, 1)
+axle_count = 3
+wheel_radius = 0.52
+wheel_width = 0.38
+wheelbase_len = 4.6
+track_half_w = 1.14
+chassis_length = 6.4
+chassis_width = 2.36
+chassis_height = 0.88
+collider_y = 1.47
+mass = 2950.0
+center_of_mass_y = 0.5
+max_engine_force = 7600.0
+reverse_force = 3800.0
+top_speed_kmh = 114.0
+brake_force = 155.0
+handbrake_force = 310.0
+front_friction = 3.4
+rear_friction = 3.6
+drift_rear_friction = 1.6
+suspension_stiffness = 56.0
+suspension_travel = 0.28
+wheel_rest_length = 0.36
+roll_influence = 0.06
+low_speed_steer_deg = 23.0
+steer_speed_deg = 96.0
+drift_score_bonus = 0.9
+armor_mult = 0.7
+engine_pitch_mult = 0.76
+awd_default = true

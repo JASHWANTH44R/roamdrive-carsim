@@ -22,8 +22,10 @@ func _ready() -> void:
 	car._spawn_transform = _spawn_transform
 	camera_rig.snap()
 
-	# 2. Apply selected R8 trim, paint, wheels, and physics upgrades.
-	var cfg := SaveManager.get_vehicle_config(SaveManager.selected_vehicle_id)
+	# 2. Apply selected vehicle (or temporary test-drive vehicle from Garage).
+	var drive_id := SaveManager.test_drive_vehicle_id if SaveManager.test_drive_vehicle_id != "" else SaveManager.selected_vehicle_id
+	SaveManager.test_drive_vehicle_id = ""
+	var cfg := SaveManager.get_vehicle_config(drive_id)
 	car.apply_vehicle_config(cfg)
 
 	# 2.5 Wire Dynamic Aircraft Attack & Escape Director
